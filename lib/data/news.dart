@@ -7,6 +7,17 @@ class NewsItem {
 }
 
 const List<NewsItem> kNews = [
+  NewsItem('1.1.2', {
+    'tr': [
+      'Güncellemeler ve çevrimdışı yemek modeli artık mobil veriyle de iniyor: Wi‑Fi yoksa mobil veri kullanılır.',
+    ],
+    'en': [
+      'Updates and the offline food model now also download over mobile data: when there is no Wi‑Fi, mobile data is used.',
+    ],
+    'ar': [
+      'أصبحت التحديثات ونموذج الأطعمة دون اتصال تُنزَّل أيضاً عبر بيانات الجوال: عند عدم توفر Wi‑Fi تُستخدم بيانات الجوال.',
+    ],
+  }),
   NewsItem('1.1.1', {
     'tr': [
       'Yazarak ya da sesle ekle: "1 kase mercimek çorbası, 2 dilim ekmek" demen yeterli (Türkçe, İngilizce, Arapça; internetsiz de çalışır).',

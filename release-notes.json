@@ -1,5 +1,5 @@
 {
-  "tr": "Yazarak ya da sesle öğün ekleme (3 dil, internetsiz de), favoriler, sık yenenler ve tarif oluşturucu, dünkü öğünü tek dokunuşla kopyalama. İlk açılışta kişisel hedef (Mifflin-St Jeor), makro halkaları, su grafiği, haftalık/aylık rapor. Adet döngüsü takibi, öğün/su/tartı hatırlatmaları, ana ekran widget'ı. Google Drive'a yedekleme, Material You renkleri, daha küçük APK.",
-  "en": "Add meals by typing or voice (3 languages, offline too), favourites, frequent foods and a recipe builder, copy yesterday's meal with one tap. Personal goal on first start (Mifflin-St Jeor), macro rings, water chart, weekly/monthly reports. Cycle tracking, meal/water/weigh-in reminders, home-screen widget. Google Drive backup, Material You colours, smaller APK.",
-  "ar": "إضافة الوجبات بالكتابة أو بالصوت (ثلاث لغات، ودون إنترنت أيضاً)، والمفضلة والأكثر تناولاً ومنشئ الوصفات، ونسخ وجبة الأمس بلمسة. هدف شخصي عند التشغيل الأول (ميفلين-سانت جيور)، وحلقات العناصر الغذائية، ورسم الماء، وتقارير أسبوعية/شهرية. متابعة الدورة الشهرية، وتذكيرات الوجبات والماء والوزن، وأداة الشاشة الرئيسية. نسخ احتياطي إلى Google Drive، وألوان Material You، وحجم APK أصغر."
+  "tr": "Güncellemeler ve çevrimdışı yemek modeli artık mobil veriyle de iniyor: Wi‑Fi yoksa mobil veri kullanılır.",
+  "en": "Updates and the offline food model now also download over mobile data: when there is no Wi‑Fi, mobile data is used.",
+  "ar": "أصبحت التحديثات ونموذج الأطعمة دون اتصال تُنزَّل أيضاً عبر بيانات الجوال: عند عدم توفر Wi‑Fi تُستخدم بيانات الجوال."
 }

@@ -373,4 +373,12 @@ void main() {
     expect(sections.last, "s['contact_title']");
     expect(sections.first, "s['look']");
   });
+
+  test('1.1.2: indirmeler yalnız Wi‑Fi ile sınırlı değil (mobil veri de)', () {
+    final src = File('lib/services/food_model.dart').readAsStringSync();
+    expect(src.contains('ConnectivityResult.wifi'), isFalse);
+    expect(src.contains('ConnectivityResult.none'), isTrue);
+    final up = File('lib/services/update_service.dart').readAsStringSync();
+    expect(up.contains('ConnectivityResult.wifi'), isFalse);
+  });
 }

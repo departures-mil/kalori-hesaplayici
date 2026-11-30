@@ -39,7 +39,7 @@ Future<void> main() async {
   await FoodDb.instance.load();
   await PortionLearner.instance.init();
   NutritionDb.instance.load(); // USDA table, in the background
-  FoodModel.instance.autoDownload(); // offline food model, Wi‑Fi only
+  FoodModel.instance.autoDownload(); // offline food model, Wi‑Fi or mobile data
   await initializeDateFormatting();
   await FcAgent.instance.init(
     app: kAppId,

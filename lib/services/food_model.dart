@@ -15,7 +15,7 @@ String _sha256(String path) =>
 
 /// Food-specific offline recognition model: Google AIY "food_V1" image
 /// classifier (2,023 dishes, Apache-2.0). ~21 MB, so it is not inside the
-/// APK: it is downloaded once (automatically on Wi‑Fi, or from Settings)
+/// APK: it is downloaded once (automatically on Wi‑Fi or mobile data, or from Settings)
 /// from a pinned GitHub copy and checked with SHA-256.
 class FoodModel extends ChangeNotifier {
   FoodModel._();
@@ -50,15 +50,13 @@ class FoodModel extends ChangeNotifier {
 
   Future<bool> get installed async => (await path()) != null;
 
-  /// Downloads quietly when on Wi‑Fi and the model is missing.
+  /// Downloads quietly whenever there is any connection (Wi‑Fi, mobile data
+  /// or ethernet) and the model is missing. No Wi‑Fi-only restriction.
   Future<void> autoDownload() async {
     try {
       if (await installed) return;
       final c = await Connectivity().checkConnectivity();
-      if (!c.contains(ConnectivityResult.wifi) &&
-          !c.contains(ConnectivityResult.ethernet)) {
-        return;
-      }
+      if (c.isEmpty || c.every((r) => r == ConnectivityResult.none)) return;
       await download();
     } catch (_) {}
   }
