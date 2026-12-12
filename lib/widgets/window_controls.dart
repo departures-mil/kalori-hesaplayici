@@ -259,6 +259,7 @@ class _UpdateDialogState extends State<_UpdateDialog> {
         _plan = plan;
         _stage = plan == null ? _Stage.none : _Stage.ready;
       });
+      if (plan != null) await _go();
     } catch (e) {
       if (mounted) {
         setState(() {

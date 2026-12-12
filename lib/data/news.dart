@@ -7,6 +7,11 @@ class NewsItem {
 }
 
 const List<NewsItem> kNews = [
+  NewsItem('1.1.3', {
+    'tr': ['Sağ üstteki Güncelle düğmesine bir kez dokunduğunuzda yeni sürüm kontrol edilir ve varsa indirme başlar.'],
+    'en': ['Tap Update once in the top right to check for a new version and start downloading it if available.'],
+    'ar': ['اضغط على زر التحديث أعلى الشاشة مرة واحدة للتحقق من وجود إصدار جديد وبدء تنزيله إن توفر.'],
+  }),
   NewsItem('1.1.2', {
     'tr': [
       'Güncellemeler ve çevrimdışı yemek modeli artık mobil veriyle de iniyor: Wi‑Fi yoksa mobil veri kullanılır.',

@@ -1,5 +1,5 @@
 {
-  "tr": "Güncellemeler ve çevrimdışı yemek modeli artık mobil veriyle de iniyor: Wi‑Fi yoksa mobil veri kullanılır.",
-  "en": "Updates and the offline food model now also download over mobile data: when there is no Wi‑Fi, mobile data is used.",
-  "ar": "أصبحت التحديثات ونموذج الأطعمة دون اتصال تُنزَّل أيضاً عبر بيانات الجوال: عند عدم توفر Wi‑Fi تُستخدم بيانات الجوال."
+  "tr": "Sağ üstteki Güncelle düğmesine bir kez dokunduğunuzda yeni sürüm kontrol edilir ve varsa indirme başlar.",
+  "en": "Tap Update once in the top right to check for a new version and start downloading it if available.",
+  "ar": "اضغط على زر التحديث أعلى الشاشة مرة واحدة للتحقق من وجود إصدار جديد وبدء تنزيله إن توفر."
 }
