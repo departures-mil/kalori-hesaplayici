@@ -7,6 +7,11 @@ class NewsItem {
 }
 
 const List<NewsItem> kNews = [
+  NewsItem('1.1.5', {
+    'tr': ['Fotoğraf analizi porsiyon tahminini aralıkla gösterir ve gerektiğinde tek bir soru sorar. Yemeği ya da gramı sonuç ekranında düzeltebilirsiniz.'],
+    'en': ['Photo analysis shows a portion range and asks one question when it helps. You can correct the food or weight on the results screen.'],
+    'ar': ['يعرض تحليل الصورة نطاقًا تقديريًا للحصة ويطرح سؤالًا واحدًا عند الحاجة. يمكنك تصحيح الصنف أو الوزن من شاشة النتائج.'],
+  }),
   NewsItem('1.1.4', {
     'tr': ['Son yedi günün beslenme özetini istatistik ekranından CSV olarak kaydedebilirsiniz.'],
     'en': ['Export the last seven days of nutrition totals as a CSV from Statistics.'],

@@ -54,7 +54,7 @@ class PortionLearner {
   void apply(List<FoodItem> items, {bool userListed = false}) {
     for (final it in items) {
       it.predGrams ??= it.grams;
-      if (!enabled) continue;
+      if (!enabled || it.confirmed) continue;
       if (userListed && it.confidence >= 0.9) continue;
       final own = _m[keyOf(it)];
       final all = _m['_all'];

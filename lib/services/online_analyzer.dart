@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:http/http.dart' as http;
 import 'package:image/image.dart' as img;
@@ -10,6 +11,7 @@ import '../data/settings.dart';
 import 'ai_error.dart';
 import 'food_db.dart';
 import 'nutrition_db.dart';
+import 'plate_hint.dart';
 import 'usage.dart';
 
 /// Online photo analysis. Tries Gemini first, then OpenAI, then Claude,
@@ -48,25 +50,24 @@ class OnlineAnalyzer {
     };
   }
 
-  static String _prompt(String lang, PlateInput input) {
+  static String _prompt(String lang, PlateInput input, {required bool side}) {
     final l = _langName(lang);
-    final side = input.side != null;
     return '''
-You are a professional dietitian. Estimate the portion size of every edible item in the photo${side ? 's' : ''} as precisely as possible.
+Identify the distinct foods visible on the plate and estimate their edible portions. Do not list a possible alternative as an additional food.
 ${side ? 'Image 1 shows the meal from above or the front, image 2 shows the SAME meal from the side: use image 2 to judge height / depth, so the volume is right.' : 'Judge height from shadows, perspective and the rim of the plate or bowl.'}
 ${_refText(input.ref)}
 For each distinct food or drink:
 1. identify it (dish name, cooking method, visible oil, sauce, dressing, sugar);
 2. estimate the area it covers relative to the reference, and its height;
 3. convert volume to edible grams with a typical density (exclude bones, shells, peels, packaging);
-4. give the most likely weight and a realistic low / high range (not too wide).
-Packaged products: if the package size is readable, use it.
+4. give the most likely weight and a realistic low / high range. Widen it when the plate scale, depth, or serving size is unclear. Never imply weight was measured from the image.
+If the identity is uncertain, set "identity_uncertain" to true and give at most one plausible "alternative_name" in $l. Leave it empty if there is no useful alternative. If there is no identifiable food, return no items instead of guessing.
 Write "name" in $l. "name_en" is a short English food name, "usda" the closest USDA SR food description in English (e.g. "Rice, white, long-grain, regular, cooked").
 Nutrition per 100 g is only a fallback for foods missing from our tables: use standard food composition values.
 "cooking": raw, boiled, grilled, baked, stewed or fried. "oil": none, normal or high (visible oil / butter / dressing compared with a usual home recipe).
-"question": when something you cannot see changes the calories by more than about 15 % (fried or baked, sugar in tea, hidden sauce, full-fat or light), ask the user ONE short question in $l; otherwise "".
+Mark only the single most consequential uncertainty on the plate with "clarification": "identity", "portion", "cooking" or "oil". Set it to "" for all other items. Use "cooking" for an ambiguous preparation method or "oil" for added fat. Treat confidence as confidence in the food identity only.
 Respond ONLY with JSON in exactly this shape:
-{"is_food": true, "items": [{"name": "...", "name_en": "...", "usda": "...", "grams": 180, "grams_min": 150, "grams_max": 210, "cooking": "boiled", "oil": "normal", "kcal_per_100g": 130, "protein_per_100g": 2.7, "carbs_per_100g": 28, "fat_per_100g": 0.3, "confidence": 0.8, "question": ""}], "note": "short optional remark in $l"}
+{"is_food": true, "items": [{"name": "...", "name_en": "...", "usda": "...", "grams": 180, "grams_min": 130, "grams_max": 240, "cooking": "boiled", "oil": "normal", "kcal_per_100g": 130, "protein_per_100g": 2.7, "carbs_per_100g": 28, "fat_per_100g": 0.3, "confidence": 0.8, "identity_uncertain": false, "alternative_name": "", "clarification": "portion"}], "note": ""}
 If there is no food, respond {"is_food": false, "items": [], "note": "..."}.${_hintBlock(input.hint, l)}''';
   }
 
@@ -83,7 +84,7 @@ $h
 Treat this list as ground truth: include every food the user listed, using the user's names (translated to $langName if needed).
 If the user gave an amount (grams, pieces, spoons, slices, cups, glasses), use it to compute the grams and keep the range narrow; otherwise estimate the portion from the photo.
 Use the photo for portion sizes, cooking style and any extra visible items the user did not mention.
-Because the user confirmed the food, always set "is_food": true and use confidence 0.9 or higher for the items the user listed.''';
+Use confidence 0.9 or higher for the identity of foods the user listed. Their weight, ingredients and preparation can still be uncertain.''';
   }
 
   /// What the user gave for an image (used on re-analysis).
@@ -105,7 +106,8 @@ Because the user confirmed the food, always set "is_food": true and use confiden
 
   static const _cooks = {'raw', 'boiled', 'grilled', 'baked', 'stewed', 'fried'};
 
-  static AnalysisResult _parse(String text, String model, String lang) {
+  static AnalysisResult _parse(String text, String model, String lang,
+      {bool photo = false}) {
     var t = text.trim();
     final start = t.indexOf('{');
     final end = t.lastIndexOf('}');
@@ -113,39 +115,76 @@ Because the user confirmed the food, always set "is_food": true and use confiden
     final j = jsonDecode(t) as Map<String, dynamic>;
     final isFood = j['is_food'] != false;
     final items = <FoodItem>[];
-    for (final raw in (j['items'] as List? ?? [])) {
-      final m = raw as Map<String, dynamic>;
-      double n(String k, [double d = 0]) => (m[k] as num?)?.toDouble() ?? d;
-      String? str(String k) {
-        final v = (m[k] as String?)?.trim();
-        return v == null || v.isEmpty ? null : v;
+    final rows = j['items'];
+    for (final m in rows is List ? rows.whereType<Map<String, dynamic>>() : const <Map<String, dynamic>>[]) {
+      double? number(String key) {
+        final value = m[key];
+        return value is num && value.isFinite ? value.toDouble() : null;
       }
 
-      final grams = n('grams', 100).roundToDouble();
-      if (grams <= 0) continue;
-      var gMin = (m['grams_min'] as num?)?.toDouble();
-      var gMax = (m['grams_max'] as num?)?.toDouble();
+      double n(String key, [double fallback = 0]) => number(key) ?? fallback;
+      String? str(String k) {
+        final value = m[k];
+        return value is String && value.trim().isNotEmpty ? value.trim() : null;
+      }
+
+      final name = str('name');
+      if (photo && name == null) continue;
+      final estimate = n('grams', photo ? 0 : 100);
+      final grams = estimate > 0 ? estimate.roundToDouble() : 0.0;
+      if (!photo && grams <= 0) continue;
+      var gMin = number('grams_min');
+      var gMax = number('grams_max');
       if (gMin != null && (gMin <= 0 || gMin > grams)) gMin = null;
       if (gMax != null && gMax < grams) gMax = null;
       final cook = _cooks.contains(str('cooking')) ? str('cooking') : null;
       final oil = str('oil');
+      final clarification = photo ? str('clarification') : null;
+      final alternative = photo ? str('alternative_name') : null;
+      final confidence = n('confidence', 0.7).clamp(0, 1).toDouble();
       final it = FoodItem(
-        name: str('name') ?? '?',
+        name: name ?? '?',
         grams: grams,
         kcalPer100: n('kcal_per_100g'),
         proteinPer100: n('protein_per_100g'),
         carbsPer100: n('carbs_per_100g'),
         fatPer100: n('fat_per_100g'),
-        confidence: n('confidence', 0.7).clamp(0, 1),
+        confidence: confidence,
         nameEn: str('usda') ?? str('name_en'),
         gramsMin: gMin,
         gramsMax: gMax,
         question: str('question'),
+        clarification: const {'identity', 'portion', 'cooking', 'oil'}
+                .contains(clarification)
+            ? clarification
+            : null,
+        alternativeName: alternative == name ? null : alternative,
+        identityUncertain: photo &&
+            (m['identity_uncertain'] == true || confidence < 0.6 ||
+                (alternative != null && alternative != name)),
+        typicalPortion: photo && grams <= 0,
       );
       // 1) calories from the tables, 2) AI only as a fallback
       final enShort = str('name_en');
       NutritionDb.instance.resolve(it,
           names: [it.name, enShort], usdaNames: [str('usda'), enShort]);
+      if (it.typicalPortion) {
+        final food = it.foodId == null ? null : FoodDb.instance.byId(it.foodId!);
+        if (food == null || food.portion <= 0) continue;
+        it
+          ..grams = food.portion
+          ..gramsMin = null
+          ..gramsMax = null;
+      }
+      if (photo) {
+        it.predGrams = it.grams;
+        if (it.gramsMin == null || it.gramsMax == null ||
+            it.gramsMin == it.gramsMax) {
+          it
+            ..gramsMin = it.grams * 0.65
+            ..gramsMax = it.grams * 1.35;
+        }
+      }
       if (it.dataSource == 'db') {
         // table values have their own cooking style; the photo's style
         // and visible oil adjust them
@@ -182,7 +221,31 @@ Because the user confirmed the food, always set "is_food": true and use confiden
     if (side != null && await side.exists()) {
       b64.add(base64Encode(await prepareImage(side)));
     }
-    final prompt = _prompt(lang, input);
+    final prompt = _prompt(lang, input, side: b64.length > 1);
+    final hasScaleReference = input.ref != 'none';
+    final weights = PlateHint.parse(input.hint).where((item) => item.exactWeight);
+    AnalysisResult applyPlateContext(AnalysisResult result) {
+      if (!hasScaleReference) {
+        for (final item in result.items) {
+          final low = item.grams * 0.8;
+          final high = item.grams * 1.2;
+          item
+            ..gramsMin = math.min(item.gramsMin ?? low, low)
+            ..gramsMax = math.max(item.gramsMax ?? high, high);
+        }
+      }
+      for (final weight in weights) {
+        final matching = result.items.where((item) =>
+            item.name.toLowerCase() == weight.name.toLowerCase());
+        if (matching.length != 1) continue;
+        final item = matching.single;
+        item
+          ..grams = weight.grams!
+          ..predGrams = null
+          ..confirmed = true;
+      }
+      return result;
+    }
     AiError? best;
     void keep(Object e, String provider) {
       final err = toAiError(e, provider);
@@ -194,7 +257,7 @@ Because the user confirmed the food, always set "is_food": true and use confiden
       for (final model in geminiModels) {
         try {
           final r = await _gemini(key, model, prompt, b64, lang);
-          if (r != null) return r;
+          if (r != null) return applyPlateContext(r);
         } catch (e) {
           final err = toAiError(e, 'Gemini');
           keep(err, 'Gemini');
@@ -210,7 +273,7 @@ Because the user confirmed the food, always set "is_food": true and use confiden
     if (s.openAiKey.isNotEmpty) {
       try {
         final r = await _openAi(s.openAiKey, prompt, b64, lang);
-        if (r != null) return r;
+        if (r != null) return applyPlateContext(r);
       } catch (e) {
         keep(e, 'OpenAI');
       }
@@ -218,7 +281,7 @@ Because the user confirmed the food, always set "is_food": true and use confiden
     if (s.claudeKey.isNotEmpty) {
       try {
         final r = await _claude(s.claudeKey, prompt, b64, lang);
-        if (r != null) return r;
+        if (r != null) return applyPlateContext(r);
       } catch (e) {
         keep(e, 'Claude');
       }
@@ -328,7 +391,7 @@ Respond ONLY with JSON in exactly this shape:
       String prompt, List<String> b64, String lang) async {
     final text = await _geminiRaw(key, model, prompt, b64);
     if (text == null) return null;
-    return _parse(text, model, lang);
+    return _parse(text, model, lang, photo: true);
   }
 
   static Future<String?> _geminiRaw(
@@ -381,7 +444,7 @@ Respond ONLY with JSON in exactly this shape:
       String key, String prompt, List<String> b64, String lang) async {
     final text = await _openAiRaw(key, prompt, b64);
     if (text == null) return null;
-    return _parse(text, 'gpt-4o-mini', lang);
+    return _parse(text, 'gpt-4o-mini', lang, photo: true);
   }
 
   static Future<String?> _openAiRaw(
@@ -425,7 +488,7 @@ Respond ONLY with JSON in exactly this shape:
       String key, String prompt, List<String> b64, String lang) async {
     final text = await _claudeRaw(key, prompt, b64);
     if (text == null) return null;
-    return _parse(text, 'claude', lang);
+    return _parse(text, 'claude', lang, photo: true);
   }
 
   static Future<String?> _claudeRaw(

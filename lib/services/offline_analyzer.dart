@@ -14,9 +14,24 @@ import 'plate_hint.dart';
 /// all mapped to the local nutrition table.
 class OfflineAnalyzer {
   static const _generic = [
-    'food', 'dish', 'cuisine', 'lunch', 'dinner', 'breakfast', 'brunch',
-    'snack', 'sweet', 'dessert', 'fruit', 'vegetable', 'drink', 'meat',
-    'baked goods', 'confectionery', 'junk food', 'fast food'
+    'food',
+    'dish',
+    'cuisine',
+    'lunch',
+    'dinner',
+    'breakfast',
+    'brunch',
+    'snack',
+    'sweet',
+    'dessert',
+    'fruit',
+    'vegetable',
+    'drink',
+    'meat',
+    'baked goods',
+    'confectionery',
+    'junk food',
+    'fast food'
   ];
 
   static Future<AnalysisResult> analyze(File file, String lang,
@@ -34,6 +49,8 @@ class OfflineAnalyzer {
           (h.count != null ? h.count! * FoodDb.unitGrams(f, 'piece') : null);
       items.add(FoodItem.fromFood(f, lang, grams: grams)
         ..confidence = 0.95
+        ..confirmed = h.exactWeight
+        ..typicalPortion = !h.exactWeight
         ..cookBase = FoodItem.guessCook('${f.en} ${f.tr}'));
     }
     final hinted = items.length;
@@ -49,7 +66,6 @@ class OfflineAnalyzer {
       try {
         final labels = await labeler.processImage(input);
         labels.sort((a, b) => b.confidence.compareTo(a.confidence));
-        var added = 0;
         for (final l in labels) {
           final name = l.label.trim();
           if (name.startsWith('__')) continue;
@@ -58,16 +74,16 @@ class OfflineAnalyzer {
           if (f == null || seen.contains(f.id)) continue;
           // with a user list, only add very confident extras
           if (hinted > 0 && l.confidence < 0.6) continue;
-          // after the best guess, keep only clearly separate dishes
-          if (added > 0 && l.confidence < 0.3) continue;
           seen.add(f.id);
           items.add(FoodItem.fromFood(f, lang)
             ..confidence = (l.confidence * 1.1).clamp(0.2, 0.9)
+            ..identityUncertain = l.confidence < 0.65
+            ..typicalPortion = true
             ..cookBase = FoodItem.guessCook('${f.en} ${f.tr}'));
-          added++;
-          if (added >= 3) break;
+          // Whole-image labels can be alternatives for the same food.
+          model = 'food-model';
+          break;
         }
-        if (added > 0) model = 'food-model';
       } catch (_) {
         // broken model file: fall back to the general labeler
       } finally {
@@ -75,40 +91,30 @@ class OfflineAnalyzer {
       }
     }
 
-    // 3) General labeler (also finds drinks, fruit, packaged snacks).
-    final labeler =
-        ImageLabeler(options: ImageLabelerOptions(confidenceThreshold: 0.35));
-    try {
-      final labels = await labeler.processImage(input);
-      labels.sort((a, b) => b.confidence.compareTo(a.confidence));
-      var foodish = false;
-      final before = items.length;
-      for (final l in labels) {
-        final txt = l.label.toLowerCase();
-        final generic = _generic.contains(txt);
-        if (generic) foodish = true;
-        final f = db.fromLabel(l.label);
-        if (f == null || seen.contains(f.id)) continue;
-        if (hinted > 0 && l.confidence < 0.7) continue;
-        if (generic && items.isNotEmpty) continue;
-        // the food model already named the dish: add only confident extras
-        if (model == 'food-model' && l.confidence < 0.75) continue;
-        seen.add(f.id);
-        items.add(FoodItem.fromFood(f, lang)
-          ..confidence = l.confidence * 0.8
-          ..cookBase = FoodItem.guessCook('${f.en} ${f.tr}'));
-        if (items.length - before >= 3) break;
-      }
-      if (items.isEmpty && foodish) {
-        final f = db.byId('rice_cooked');
-        if (f != null) {
+    // 3) General labeler if the dedicated model did not identify a food.
+    if (model == 'mlkit') {
+      final labeler =
+          ImageLabeler(options: ImageLabelerOptions(confidenceThreshold: 0.35));
+      try {
+        final labels = await labeler.processImage(input);
+        labels.sort((a, b) => b.confidence.compareTo(a.confidence));
+        for (final l in labels) {
+          final txt = l.label.toLowerCase();
+          if (_generic.contains(txt)) continue;
+          final f = db.fromLabel(l.label);
+          if (f == null || seen.contains(f.id)) continue;
+          if (hinted > 0 && l.confidence < 0.7) continue;
+          seen.add(f.id);
           items.add(FoodItem.fromFood(f, lang)
-            ..confidence = 0.25
-            ..cookBase = 'stewed');
+            ..confidence = l.confidence * 0.8
+            ..identityUncertain = l.confidence < 0.8
+            ..typicalPortion = true
+            ..cookBase = FoodItem.guessCook('${f.en} ${f.tr}'));
+          break;
         }
+      } finally {
+        labeler.close();
       }
-    } finally {
-      labeler.close();
     }
     return AnalysisResult(
       items: items,

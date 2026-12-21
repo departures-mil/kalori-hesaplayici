@@ -21,8 +21,11 @@ const _channel = MethodChannel('kalori/window');
 class WindowControls extends StatefulWidget {
   const WindowControls({super.key});
 
-  /// Açılıştaki tek sessiz denetimin sonucu (üst çubuktaki nokta).
+  /// Son başarılı denetimin sonucu (üst çubuktaki nokta).
   static final ValueNotifier<UpdatePlan?> available = ValueNotifier(null);
+  static final _offeredVersions = <String>{};
+  static bool _checking = false;
+  static bool _dialogOpen = false;
 
   @override
   State<WindowControls> createState() => _WindowControlsState();
@@ -203,21 +206,41 @@ class _WindowControlsState extends State<WindowControls> {
 
 /// Açılışta bir kez sessizce denetler; yeni sürüm varsa ekranda pencere açar.
 Future<void> startupUpdateCheck(BuildContext context) async {
+  if (WindowControls._checking || WindowControls._dialogOpen) return;
+  WindowControls._checking = true;
   try {
     final plan = await UpdateService.check();
     WindowControls.available.value = plan;
-    if (plan != null && context.mounted) await showUpdateDialog(context, plan: plan);
-  } catch (_) {}
+    final state = WidgetsBinding.instance.lifecycleState;
+    if (plan != null &&
+        context.mounted &&
+        (state == null || state == AppLifecycleState.resumed) &&
+        !WindowControls._dialogOpen &&
+        !WindowControls._offeredVersions.contains(plan.version)) {
+      await showUpdateDialog(context, plan: plan);
+    }
+  } catch (_) {
+    // Keep an earlier offer visible if the next check fails.
+  } finally {
+    WindowControls._checking = false;
+  }
 }
 
 /// Güncelleme: denetle → (onay) → indir (yüzde, MB, kalan, hız; yamada "yalnızca değişen
 /// kısımlar") → SHA-256 doğrula → kur.
 Future<void> showUpdateDialog(BuildContext context, {UpdatePlan? plan}) async {
-  await showDialog(
-    context: context,
-    barrierDismissible: false,
-    builder: (_) => _UpdateDialog(plan: plan),
-  );
+  if (WindowControls._dialogOpen) return;
+  WindowControls._dialogOpen = true;
+  if (plan != null) WindowControls._offeredVersions.add(plan.version);
+  try {
+    await showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => _UpdateDialog(plan: plan),
+    );
+  } finally {
+    WindowControls._dialogOpen = false;
+  }
 }
 
 enum _Stage { checking, none, ready, downloading, verifying, install, failed }
@@ -259,7 +282,10 @@ class _UpdateDialogState extends State<_UpdateDialog> {
         _plan = plan;
         _stage = plan == null ? _Stage.none : _Stage.ready;
       });
-      if (plan != null) await _go();
+      if (plan != null) {
+        WindowControls._offeredVersions.add(plan.version);
+        await _go();
+      }
     } catch (e) {
       if (mounted) {
         setState(() {

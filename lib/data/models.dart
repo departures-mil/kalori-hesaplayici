@@ -71,6 +71,10 @@ class FoodItem {
   double? predGrams; // the analysis' own estimate, before learning/user edit
   String? dataSource; // db / usda / ai / user
   String? question; // what the analysis is unsure about (user's language)
+  String? clarification; // identity / portion / cooking / oil
+  String? alternativeName;
+  bool identityUncertain;
+  bool typicalPortion;
   bool learned; // grams adjusted from the user's past corrections
   bool confirmed; // user ticked "correct"
 
@@ -92,6 +96,10 @@ class FoodItem {
     this.predGrams,
     this.dataSource,
     this.question,
+    this.clarification,
+    this.alternativeName,
+    this.identityUncertain = false,
+    this.typicalPortion = false,
     this.learned = false,
     this.confirmed = false,
   });
@@ -149,26 +157,27 @@ class FoodItem {
   /// Low / high estimate in grams. Falls back to a spread from confidence.
   double get minGrams {
     if (confirmed) return grams;
-    final g = gramsMin;
-    if (g != null && g > 0 && g <= grams) return g * _scale;
+    final g = gramsMin == null ? null : gramsMin! * _scale;
+    if (g != null && g > 0 && g <= grams) return g;
     return grams * (1 - _spread);
   }
 
   double get maxGrams {
     if (confirmed) return grams;
-    final g = gramsMax;
-    if (g != null && g >= grams) return g * _scale;
+    final g = gramsMax == null ? null : gramsMax! * _scale;
+    if (g != null && g >= grams) return g;
     return grams * (1 + _spread);
   }
 
   // keep the AI's range proportional when the user moves the slider
   double get _scale {
     final p = predGrams;
-    if (p == null || p <= 0 || gramsMin == null) return 1;
+    if (p == null || p <= 0) return 1;
     return grams / p;
   }
 
-  double get _spread => 0.08 + (1 - confidence.clamp(0.0, 1.0).toDouble()) * 0.35;
+  double get _spread =>
+      typicalPortion ? 0.35 : 0.08 + (1 - confidence.clamp(0.0, 1.0).toDouble()) * 0.35;
   double get kcalMin => effKcal100 * minGrams / 100;
   double get kcalMax => effKcal100 * maxGrams / 100;
 
@@ -202,6 +211,10 @@ class FoodItem {
         if (predGrams != null) 'pred': predGrams,
         if (dataSource != null) 'src': dataSource,
         if (question != null) 'q': question,
+        if (clarification != null) 'clarification': clarification,
+        if (alternativeName != null) 'alternativeName': alternativeName,
+        if (identityUncertain) 'identityUncertain': true,
+        if (typicalPortion) 'typicalPortion': true,
         if (learned) 'learned': true,
         if (confirmed) 'ok': true,
       };
@@ -224,6 +237,10 @@ class FoodItem {
         predGrams: (j['pred'] as num?)?.toDouble(),
         dataSource: j['src'] as String?,
         question: j['q'] as String?,
+        clarification: j['clarification'] as String?,
+        alternativeName: j['alternativeName'] as String?,
+        identityUncertain: j['identityUncertain'] == true,
+        typicalPortion: j['typicalPortion'] == true,
         learned: j['learned'] == true,
         confirmed: j['ok'] == true,
       );

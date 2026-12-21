@@ -90,7 +90,9 @@ class UpdateService {
   /// latest.json → plan (saf işlev; test edilir). Yeni sürüm yoksa null.
   static UpdatePlan? planFrom(Map<String, dynamic> j, String current) {
     final v = '${j['version'] ?? ''}';
-    if (v.isEmpty || cmp(v, current) <= 0) return null;
+    if (!RegExp(r'^\d+\.\d+\.\d+$').hasMatch(v) || cmp(v, current) <= 0) {
+      return null;
+    }
     final assets = j['assets'];
     if (assets is! Map || assets[channel] is! Map) return null;
     final a = Map<String, dynamic>.from(assets[channel] as Map);
@@ -115,15 +117,89 @@ class UpdateService {
   }
 
   static Future<UpdatePlan?> check() async {
-    final res = await http.get(Uri.parse(latestUrl), headers: {
-      'User-Agent': 'kalori-hesaplayici',
-      'Cache-Control': 'no-cache',
-    }).timeout(const Duration(seconds: 20));
-    if (res.statusCode == 404) return null; // henüz latest.json'lu sürüm yok
-    if (res.statusCode != 200) throw HttpException('GitHub ${res.statusCode}');
-    final j = jsonDecode(utf8.decode(res.bodyBytes));
-    if (j is! Map) throw const FormatException('latest.json');
-    return planFrom(Map<String, dynamic>.from(j), kAppVersion);
+    final cached = await _localPlan();
+    try {
+      final res = await http.get(Uri.parse(latestUrl), headers: {
+        'User-Agent': 'kalori-hesaplayici',
+        'Cache-Control': 'no-cache',
+      }).timeout(const Duration(seconds: 20));
+      if (res.statusCode == 404) return cached;
+      if (res.statusCode != 200) throw HttpException('GitHub ${res.statusCode}');
+      final plan = _parsePlan(utf8.decode(res.bodyBytes));
+      if (cached != null && (plan == null || cmp(cached.version, plan.version) > 0)) {
+        return cached;
+      }
+      return plan;
+    } catch (_) {
+      if (cached != null) return cached;
+      rethrow;
+    }
+  }
+
+  static UpdatePlan? _parsePlan(String json) {
+    final j = jsonDecode(json);
+    if (j is! Map<String, dynamic>) throw const FormatException('latest.json');
+    return planFrom(j, kAppVersion);
+  }
+
+  static File _apk(Directory dir, String version) =>
+      File(p.join(dir.path, 'kalori-$version.apk'));
+
+  static File _manifest(Directory dir, String version) =>
+      File(p.join(dir.path, 'kalori-$version.json'));
+
+  static Future<UpdatePlan?> _localPlan() async {
+    try {
+      final dir = await _dir();
+      UpdatePlan? best;
+      await for (final entity in dir.list()) {
+        if (entity is! File ||
+            !RegExp(r'^kalori-\d+\.\d+\.\d+\.json$').hasMatch(p.basename(entity.path))) {
+          continue;
+        }
+        try {
+          final plan = _parsePlan(await entity.readAsString());
+          if (plan == null || (best != null && cmp(plan.version, best.version) <= 0)) {
+            continue;
+          }
+          if (await _verified(_apk(dir, plan.version), plan.full)) best = plan;
+        } on FormatException {
+          continue;
+        } on FileSystemException {
+          continue;
+        }
+      }
+      return best;
+    } on FileSystemException {
+      return null;
+    }
+  }
+
+  static Future<bool> _verified(File apk, UpdateAsset asset) async {
+    return await apk.exists() &&
+        (asset.size <= 0 || await apk.length() == asset.size) &&
+        await sha256Of(apk.path) == asset.sha256;
+  }
+
+  static Future<void> _remember(Directory dir, UpdatePlan plan) async {
+    final metadata = _manifest(dir, plan.version);
+    final temporary = File('${metadata.path}.part');
+    try {
+      await temporary.writeAsString(jsonEncode({
+        'version': plan.version,
+        'notes': plan.notes,
+        'assets': {
+          channel: {
+            'file': plan.full.file,
+            'size': plan.full.size,
+            'sha256': plan.full.sha256,
+          },
+        },
+      }), flush: true);
+      await temporary.rename(metadata.path);
+    } on FileSystemException {
+      // The verified APK can still be installed if saving metadata fails.
+    }
   }
 
   /// Kurulu APK'nın yolu; split APK ise null (yama kullanılmaz).
@@ -139,7 +215,8 @@ class UpdateService {
   }
 
   static Future<Directory> _dir() async {
-    final base = await getExternalStorageDirectory() ?? await getApplicationSupportDirectory();
+    final external = Platform.isAndroid ? await getExternalStorageDirectory() : null;
+    final base = external ?? await getApplicationSupportDirectory();
     final d = Directory(p.join(base.path, 'updates'));
     await d.create(recursive: true);
     return d;
@@ -150,9 +227,13 @@ class UpdateService {
     try {
       final d = await _dir();
       await for (final f in d.list()) {
-        await f.delete(recursive: true);
+        if (f is! File) continue;
+        final name = p.basename(f.path);
+        final version = RegExp(r'^kalori-(\d+\.\d+\.\d+)\.(apk|json)$')
+            .firstMatch(name)?.group(1);
+        if (version == null || cmp(version, kAppVersion) <= 0) await f.delete();
       }
-      final base = await getExternalStorageDirectory();
+      final base = Platform.isAndroid ? await getExternalStorageDirectory() : null;
       if (base != null) {
         await for (final f in base.list()) {
           if (f is File && RegExp(r'update-[\d.]+\.apk$').hasMatch(f.path)) await f.delete();
@@ -166,7 +247,11 @@ class UpdateService {
   static Future<File> obtain(UpdatePlan plan, void Function(UpdateProgress) onProgress,
       {void Function(Object error)? onFallback, void Function()? onVerifying}) async {
     final dir = await _dir();
-    final out = File(p.join(dir.path, 'kalori-${plan.version}.apk'));
+    final out = _apk(dir, plan.version);
+    if (await _verified(out, plan.full)) {
+      await _remember(dir, plan);
+      return out;
+    }
     final patch = plan.patch;
     if (patch != null) {
       final installed = await installedApk();
@@ -183,6 +268,7 @@ class UpdateService {
           if (dst.toLowerCase() != plan.full.sha256) {
             throw const FormatException('sonuç SHA-256 uyuşmuyor');
           }
+          await _remember(dir, plan);
           return out;
         } catch (e) {
           onFallback?.call(e);
@@ -197,6 +283,7 @@ class UpdateService {
       } catch (_) {}
       throw const UpdateVerifyException();
     }
+    await _remember(dir, plan);
     return out;
   }
 

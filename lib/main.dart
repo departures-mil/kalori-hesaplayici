@@ -356,9 +356,11 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
   final _homeKey = GlobalKey<HomeScreenState>();
   final _diaryKey = GlobalKey<DiaryScreenState>();
   final _statsKey = GlobalKey<StatsScreenState>();
+  Timer? _updateTimer;
 
   @override
   void dispose() {
+    _updateTimer?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -366,7 +368,11 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
   /// 1.1.1: uygulamaya dönünce (gün değişmiş olabilir) ekranlar ve widget yenilenir.
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) _refreshAll();
+    if (state == AppLifecycleState.resumed) {
+      _refreshAll();
+      final pending = WindowControls.available.value;
+      if (pending != null) unawaited(startupUpdateCheck(context));
+    }
     if (state == AppLifecycleState.paused) unawaited(Reminders.pushToday());
   }
 
@@ -376,9 +382,14 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (!mounted) return;
-      await showWhatsNew(context); // güncellemeden sonraki ilk açılışta
+      await startupUpdateCheck(context);
       if (!mounted) return;
-      await startupUpdateCheck(context); // açılışta bir kez; yeni sürüm varsa pencere
+      await showWhatsNew(context);
+    });
+    _updateTimer = Timer.periodic(const Duration(minutes: 30), (_) {
+      if (WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
+        unawaited(startupUpdateCheck(context));
+      }
     });
   }
 

@@ -1,5 +1,5 @@
 {
-  "tr": "Son yedi günün beslenme özetini istatistik ekranından CSV olarak kaydedebilirsiniz.",
-  "en": "Export the last seven days of nutrition totals as a CSV from Statistics.",
-  "ar": "يمكنك حفظ ملخص التغذية لآخر سبعة أيام بصيغة CSV من شاشة الإحصاءات."
+  "tr": "Fotoğraf analizi porsiyon tahminini aralıkla gösterir ve en önemli belirsizlik için tek bir soru sorar. Yemeği ya da gramı sonuç ekranında düzeltebilirsiniz.",
+  "en": "Photo analysis shows a portion range and asks one question about the biggest uncertainty. Correct the food or weight on the results screen.",
+  "ar": "يعرض تحليل الصورة نطاقًا تقديريًا للحصة ويطرح سؤالًا واحدًا عن أهم نقطة غير مؤكدة. يمكنك تصحيح الصنف أو الوزن من شاشة النتائج."
 }

@@ -3,7 +3,8 @@ class HintItem {
   final String name;
   final double? grams; // exact grams if given
   final double? count; // pieces/slices if given (multiplied by portion)
-  HintItem(this.name, {this.grams, this.count});
+  final bool exactWeight;
+  HintItem(this.name, {this.grams, this.count, this.exactWeight = false});
 }
 
 /// Parses free text like "pilav 150 g, 2 köfte, çoban salata ve ayran"
@@ -31,6 +32,7 @@ class PlateHint {
       final m = _num.firstMatch(part);
       double? grams;
       double? count;
+      var exactWeight = false;
       var name = part;
       if (m != null) {
         final n = double.tryParse(m.group(1)!.replaceAll(',', '.')) ?? 0;
@@ -67,6 +69,7 @@ class PlateHint {
             count = n;
           } else {
             grams = n * factor;
+            exactWeight = _gramUnits.contains(unit) && n > 0;
           }
         } else {
           // bare number: small = pieces, large = grams
@@ -79,7 +82,7 @@ class PlateHint {
       }
       name = name.replaceAll(RegExp(r'\s+'), ' ').trim();
       if (name.length < 2) continue;
-      out.add(HintItem(name, grams: grams, count: count));
+      out.add(HintItem(name, grams: grams, count: count, exactWeight: exactWeight));
     }
     return out;
   }

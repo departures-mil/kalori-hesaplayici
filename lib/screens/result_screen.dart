@@ -41,6 +41,11 @@ const _hidden = [
   _Hidden('hidden_sauce', 'salad_dressing', 'tbsp'),
 ];
 
+void _setFoodCooking(FoodItem item, String cooking) {
+  item.cookBase ??= FoodItem.guessCook('${item.nameEn ?? ''} ${item.name}');
+  item.cook = cooking;
+}
+
 class _ResultScreenState extends State<ResultScreen> {
   late List<FoodItem> items;
   late MealType meal;
@@ -48,10 +53,12 @@ class _ResultScreenState extends State<ResultScreen> {
   String? imagePath;
   bool _saving = false;
   bool _reanalyzing = false;
+  bool _clarified = false;
   final Map<String, int> _extra = {};
 
   bool get _analysed =>
       source == AnalysisSource.ai || source == AnalysisSource.offline;
+  bool get _photo => _analysed && imagePath != null;
 
   @override
   void initState() {
@@ -125,7 +132,8 @@ class _ResultScreenState extends State<ResultScreen> {
     if (all.isEmpty) return;
     setState(() => _saving = true);
     if (_analysed && widget.editing == null) {
-      await PortionLearner.instance.record(items);
+      await PortionLearner.instance.record(
+          _photo ? items.where((item) => item.confirmed).toList() : items);
     }
     final path = await _persistImage();
     final e = DiaryEntry(
@@ -185,6 +193,7 @@ class _ResultScreenState extends State<ResultScreen> {
         setState(() {
           items = r.items;
           source = r.source;
+          _clarified = false;
         });
       }
     } catch (e) {
@@ -202,7 +211,176 @@ class _ResultScreenState extends State<ResultScreen> {
       context,
       MaterialPageRoute(builder: (_) => ManualAddScreen(pickOnly: true)),
     );
-    if (item != null) setState(() => items.add(item..confirmed = true));
+    if (item != null && mounted) {
+      setState(() => items.add(item..confirmed = true));
+    }
+  }
+
+  Future<void> _replaceFood(FoodItem previous, {bool clarify = false}) async {
+    final replacement = await Navigator.push<FoodItem>(
+      context,
+      MaterialPageRoute(builder: (_) => ManualAddScreen(pickOnly: true)),
+    );
+    if (!mounted || replacement == null) return;
+    final index = items.indexOf(previous);
+    if (index < 0) return;
+    setState(() {
+      items[index] = replacement..confirmed = true;
+      if (clarify) _clarified = true;
+    });
+  }
+
+  Future<void> _enterGrams(FoodItem item) async {
+    final s = S.of(context);
+    final grams = await showDialog<double>(
+      context: context,
+      builder: (ctx) {
+        final form = GlobalKey<FormState>();
+        double? amount;
+        return AlertDialog(
+          title: Text(s['photo_enter_grams']),
+          content: Form(
+            key: form,
+            child: TextFormField(
+              autofocus: true,
+              initialValue: item.grams.toStringAsFixed(
+                  item.grams == item.grams.roundToDouble() ? 0 : 1),
+              decoration: InputDecoration(labelText: s['grams']),
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              validator: (value) {
+                final digits = (value ?? '').trim().replaceAll(',', '.').replaceAll('٫', '.');
+                final parsed = double.tryParse(String.fromCharCodes(digits.runes.map(
+                    (r) => r >= 0x660 && r <= 0x669 ? r - 0x630 : r)));
+                if (parsed == null || !parsed.isFinite || parsed < 1 || parsed > 1500) {
+                  return s['photo_grams_error'];
+                }
+                amount = parsed;
+                return null;
+              },
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: Text(s['cancel']),
+            ),
+            FilledButton(
+              onPressed: () {
+                if (form.currentState!.validate()) Navigator.pop(ctx, amount);
+              },
+              child: Text(s['ok']),
+            ),
+          ],
+        );
+      },
+    );
+    if (!mounted || grams == null || !items.contains(item)) return;
+    final answersQuestion = identical(_photoTarget, item) &&
+        (item.clarification ?? (item.identityUncertain ? 'identity' : 'portion')) ==
+            'portion';
+    setState(() {
+      item
+        ..grams = grams
+        ..confirmed = true;
+      if (answersQuestion) _clarified = true;
+    });
+  }
+
+  FoodItem? get _photoTarget {
+    if (!_photo || _clarified) return null;
+    FoodItem? target;
+    var importance = -1.0;
+    for (final item in items) {
+      if (item.confirmed && !item.identityUncertain &&
+          item.clarification != 'cooking' && item.clarification != 'oil') {
+        continue;
+      }
+      final span = item.kcalMax - item.kcalMin;
+      final score = item.clarification == null ? span : span + item.kcal;
+      if (score > importance) {
+        target = item;
+        importance = score;
+      }
+    }
+    return target;
+  }
+
+  Widget _photoQuestion(S s, FoodItem item) {
+    final kind = item.clarification ??
+        (item.identityUncertain ? 'identity' : 'portion');
+    final actions = switch (kind) {
+      'identity' => <Widget>[
+          OutlinedButton(
+            onPressed: () => setState(() {
+              item
+                ..identityUncertain = false
+                ..alternativeName = null
+                ..clarification = null;
+              _clarified = true;
+            }),
+            child: Text(s['photo_name_right']),
+          ),
+          OutlinedButton(
+            onPressed: () => _replaceFood(item, clarify: true),
+            child: Text(s['photo_change_food']),
+          ),
+        ],
+      'cooking' => [
+          for (final cooking in FoodItem.cookOil.keys)
+            OutlinedButton(
+              onPressed: () => setState(() {
+                _setFoodCooking(item, cooking);
+                item.clarification = null;
+                _clarified = true;
+              }),
+              child: Text(s['cook_$cooking']),
+            ),
+        ],
+      'oil' => [
+          for (final level in FoodItem.oilLevel.keys)
+            OutlinedButton(
+              onPressed: () => setState(() {
+                item
+                  ..oil = level
+                  ..clarification = null;
+                _clarified = true;
+              }),
+              child: Text(s['oil_$level']),
+            ),
+        ],
+      _ => [
+          for (final (label, multiplier) in
+              [('small', 0.6), ('medium', 1.0), ('large', 1.5)])
+            OutlinedButton(
+              onPressed: () => setState(() {
+                item.grams = (item.grams * multiplier).clamp(5, 1500).roundToDouble();
+                item.clarification = null;
+                _clarified = true;
+              }),
+              child: Text(s[label]),
+            ),
+          OutlinedButton(
+            onPressed: () => _enterGrams(item),
+            child: Text(s['photo_enter_grams']),
+          ),
+        ],
+    };
+    return SoftCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(s['photo_ask_$kind'].replaceAll('{food}', item.name),
+              style: Theme.of(context).textTheme.titleMedium),
+          if (kind == 'identity' && item.alternativeName != null)
+            Text(s['photo_alternative'].replaceAll('{food}', item.alternativeName!)),
+          Wrap(spacing: 8, runSpacing: 4, children: actions),
+          TextButton(
+            onPressed: () => setState(() => _clarified = true),
+            child: Text(s['photo_keep_estimate']),
+          ),
+        ],
+      ),
+    );
   }
 
   @override
@@ -217,11 +395,12 @@ class _ResultScreenState extends State<ResultScreen> {
     };
     final conf = confidence;
     final lo = totalMin.round(), hi = totalMax.round();
-    final showRange = _analysed && hi - lo >= 10;
+    final showRange = _analysed && hi > lo && (_photo || hi - lo >= 10);
     final unsure = items
         .where((i) =>
             !i.confirmed && (i.question != null || i.confidence < 0.6))
         .toList();
+    final photoTarget = _photoTarget;
     return Scaffold(
       appBar: AppBar(title: Text(s['result']), actions: [
         IconButton(
@@ -239,10 +418,10 @@ class _ResultScreenState extends State<ResultScreen> {
               child: Image.file(img, height: 220, fit: BoxFit.cover),
             ),
           SizedBox(height: 16),
-          GradientCard(
+          if (!_photo || _all.isNotEmpty) GradientCard(
             child: Column(
               children: [
-                Text(s['total_calories'],
+                Text(s[_photo ? 'photo_estimated_total' : 'total_calories'],
                     style: TextStyle(
                         color: Colors.white70, fontWeight: FontWeight.w600)),
                 Text('${total.round()}',
@@ -268,7 +447,7 @@ class _ResultScreenState extends State<ResultScreen> {
                     _macro(s['fat'], _all.fold(0.0, (a, i) => a + i.fat)),
                   ],
                 ),
-                if (_analysed) ...[
+                if (_analysed && !_photo) ...[
                   SizedBox(height: 12),
                   _ConfidenceBar(value: conf, label: s['conf_label']),
                 ],
@@ -299,7 +478,11 @@ class _ResultScreenState extends State<ResultScreen> {
               label: Text(s['reanalyze_online']),
             ),
           ],
-          if (_analysed && unsure.isNotEmpty) ...[
+          if (photoTarget != null) ...[
+            SizedBox(height: 14),
+            _photoQuestion(s, photoTarget),
+          ],
+          if (_analysed && !_photo && unsure.isNotEmpty) ...[
             SizedBox(height: 14),
             SoftCard(
               color: AppColors.peach.withValues(alpha: 0.18),
@@ -342,11 +525,18 @@ class _ResultScreenState extends State<ResultScreen> {
                       color: AppColors.rose, size: 28)),
             ],
           ),
-          if (items.isEmpty) SoftCard(child: Text(s['not_food'])),
+          if (items.isEmpty)
+            SoftCard(child: Text(s[_photo ? 'photo_no_match' : 'not_food'])),
+          if (_photo && source == AnalysisSource.offline && items.isNotEmpty)
+            Text(s['photo_offline_note'], style: Theme.of(context).textTheme.bodySmall),
           ...items.asMap().entries.map((e) => _ItemCard(
                 key: ObjectKey(e.value),
                 item: e.value,
                 detailed: _analysed,
+                photo: _photo,
+                onChangeFood: () => _replaceFood(e.value,
+                    clarify: identical(photoTarget, e.value)),
+                onEnterGrams: () => _enterGrams(e.value),
                 onChanged: () => setState(() {}),
                 onDelete: () => setState(() => items.removeAt(e.key)),
               )),
@@ -368,7 +558,7 @@ class _ResultScreenState extends State<ResultScreen> {
                     ))
                 .toList(),
           ),
-          if (widget.result.note != null &&
+          if (!_photo && widget.result.note != null &&
               widget.result.note!.isNotEmpty &&
               !['no_internet', 'online_failed', 'no_key']
                   .contains(widget.result.note)) ...[
@@ -495,12 +685,18 @@ class _ConfidenceBar extends StatelessWidget {
 class _ItemCard extends StatefulWidget {
   final FoodItem item;
   final bool detailed; // photo analysis: show cooking / oil / confirm
+  final bool photo;
+  final VoidCallback onChangeFood;
+  final VoidCallback onEnterGrams;
   final VoidCallback onChanged;
   final VoidCallback onDelete;
   const _ItemCard(
       {super.key,
       required this.item,
       required this.detailed,
+      required this.photo,
+      required this.onChangeFood,
+      required this.onEnterGrams,
       required this.onChanged,
       required this.onDelete});
 
@@ -538,7 +734,7 @@ class _ItemCardState extends State<_ItemCard> {
           children: [
             Row(
               children: [
-                if (widget.detailed)
+                if (widget.detailed && !widget.photo)
                   InkWell(
                     borderRadius: BorderRadius.circular(20),
                     onTap: () {
@@ -578,7 +774,7 @@ class _ItemCardState extends State<_ItemCard> {
                         color: AppColors.inkSoft)),
               ],
             ),
-            if (widget.detailed && item.question != null && !item.confirmed)
+            if (widget.detailed && !widget.photo && item.question != null && !item.confirmed)
               Container(
                 margin: EdgeInsets.only(bottom: 6),
                 padding:
@@ -595,20 +791,27 @@ class _ItemCardState extends State<_ItemCard> {
                           style: TextStyle(fontSize: 13))),
                 ]),
               ),
-            Row(
+            Wrap(
+              spacing: 8,
+              runSpacing: 4,
+              crossAxisAlignment: WrapCrossAlignment.center,
               children: [
-                Text('${s['portion']}: ${item.grams.round()} ${s['grams']}',
+                Text('${s[widget.photo ? _portionLabel(item) : 'portion']} · '
+                    '${item.grams.round()} ${s['grams']}',
                     style: small),
-                Spacer(),
-                if (src != null) ...[
-                  _badge(src),
-                  SizedBox(width: 6),
-                ],
-                if (item.confidence < 1 && !item.confirmed)
+                if (src != null) _badge(src),
+                if (!widget.photo && item.confidence < 1 && !item.confirmed)
                   Text('${s['confidence']}: ${(item.confidence * 100).round()}%',
                       style: small),
               ],
             ),
+            if (widget.photo && item.identityUncertain)
+              Text(
+                item.alternativeName == null
+                    ? s['photo_identity_uncertain']
+                    : s['photo_alternative'].replaceAll('{food}', item.alternativeName!),
+                style: small,
+              ),
             if (item.learned)
               Padding(
                 padding: EdgeInsets.only(top: 2),
@@ -619,7 +822,12 @@ class _ItemCardState extends State<_ItemCard> {
                   Expanded(child: Text(s['learned_note'], style: small)),
                 ]),
               ),
-            Slider(
+            if (widget.photo)
+              Wrap(spacing: 8, children: [
+                TextButton(onPressed: widget.onChangeFood, child: Text(s['photo_change_food'])),
+                TextButton(onPressed: widget.onEnterGrams, child: Text(s['photo_enter_grams'])),
+              ]),
+            if (!widget.photo) Slider(
               value: item.grams.clamp(5, 1500),
               min: 5,
               max: 1500,
@@ -630,7 +838,7 @@ class _ItemCardState extends State<_ItemCard> {
                 _changed();
               },
             ),
-            Row(
+            if (!widget.photo) Row(
               children: [
                 _portionBtn(s['small'], 0.6),
                 SizedBox(width: 6),
@@ -663,9 +871,7 @@ class _ItemCardState extends State<_ItemCard> {
                         selectedColor: AppColors.roseSoft,
                         visualDensity: VisualDensity.compact,
                         onSelected: (_) {
-                          item.cookBase ??=
-                              FoodItem.guessCook('${item.nameEn ?? ''} ${item.name}');
-                          item.cook = c;
+                          _setFoodCooking(item, c);
                           _changed();
                         },
                       ),
@@ -693,6 +899,11 @@ class _ItemCardState extends State<_ItemCard> {
         ),
       ),
     );
+  }
+
+  String _portionLabel(FoodItem item) {
+    if (item.confirmed) return 'photo_portion_entered';
+    return item.typicalPortion ? 'photo_portion_typical' : 'photo_portion_estimated';
   }
 
   Widget _badge(String text) => Container(
