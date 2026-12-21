@@ -41,7 +41,7 @@ const Map<String, Map<String, String>> kStringsFc = {
     'upd_bad': 'İndirilen dosya doğrulanamadı (SHA-256 uyuşmuyor).',
     'upd_press': 'Tek tuşla güncellemek için basın. Kayıtlarınız korunur.',
     'upd_now': 'Şimdi güncelle',
-    'upd_later': 'Sonra',
+    'upd_later': 'Daha sonra',
     'upd_install_again': 'Kur',
     'crash_title': 'Otomatik hata raporu',
     'crash_desc': 'Uygulama beklenmedik bir hata verirse yalnızca hata metni, sürüm ve platform yöneticiye gönderilir. Kayıtlarınızın içeriği hiçbir zaman gönderilmez. Günde en çok 5 rapor.',
