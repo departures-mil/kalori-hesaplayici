@@ -7,6 +7,7 @@ import '../data/db.dart';
 import '../data/models.dart';
 import '../data/settings.dart';
 import '../l10n/strings.dart';
+import '../services/native_bridge.dart';
 import '../widgets/common.dart';
 
 class StatsScreen extends StatefulWidget {
@@ -25,6 +26,36 @@ class StatsScreenState extends State<StatsScreen> {
   List<DiaryEntry> _entries = [];
   Map<String, int> _waterMap = {};
   double _prevAvg = 0;
+  bool _exporting = false;
+
+  Future<void> _exportWeek() async {
+    final s = S.of(context);
+    setState(() => _exporting = true);
+    try {
+      final now = DateTime.now();
+      final start = DateTime(now.year, now.month, now.day - 6);
+      final entries = await AppDb.instance.entriesBetween(start, now);
+      final rows = <String>['date,kcal,protein_g,carbs_g,fat_g,entries'];
+      for (var i = 0; i < 7; i++) {
+        final day = AppDb.dayKey(DateTime(start.year, start.month, start.day + i));
+        final meals = entries.where((entry) => AppDb.dayKey(entry.time) == day);
+        final totals = <double>[0, 0, 0, 0];
+        for (final meal in meals) {
+          totals[0] += meal.kcal;
+          totals[1] += meal.protein;
+          totals[2] += meal.carbs;
+          totals[3] += meal.fat;
+        }
+        rows.add([day, ...totals.map((value) => value.toStringAsFixed(1)), meals.length].join(','));
+      }
+      final ok = await NativeBridge.saveDocument('kalori-hafta-${AppDb.dayKey(now)}.csv', '${rows.join('\r\n')}\r\n');
+      if (mounted) showSnack(context, s[ok ? 'st_csv_saved' : 'bk_cancel']);
+    } catch (_) {
+      if (mounted) showSnack(context, s['st_csv_failed']);
+    } finally {
+      if (mounted) setState(() => _exporting = false);
+    }
+  }
 
   @override
   void initState() {
@@ -142,6 +173,11 @@ class StatsScreenState extends State<StatsScreen> {
                 style: TextStyle(fontWeight: FontWeight.w600)),
           ],
         ),
+        Align(alignment: AlignmentDirectional.centerStart, child: TextButton.icon(
+          onPressed: _exporting ? null : _exportWeek,
+          icon: const Icon(Icons.download_rounded),
+          label: Text(s['st_csv']),
+        )),
         SizedBox(height: 14),
         SoftCard(
           padding: EdgeInsets.fromLTRB(8, 20, 16, 8),

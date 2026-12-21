@@ -197,10 +197,11 @@ class MainActivity : FlutterActivity() {
                     "saveDoc" -> {
                         takePending()?.success(false)
                         pendingContent = call.argument<String>("content") ?: ""
+                        val name = call.argument<String>("name") ?: "kalori-yedek.json"
                         val i = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
                             addCategory(Intent.CATEGORY_OPENABLE)
-                            type = "application/json"
-                            putExtra(Intent.EXTRA_TITLE, call.argument<String>("name") ?: "kalori-yedek.json")
+                            type = if (name.endsWith(".csv", ignoreCase = true)) "text/csv" else "application/json"
+                            putExtra(Intent.EXTRA_TITLE, name)
                         }
                         try {
                             pending = result

@@ -7,6 +7,11 @@ class NewsItem {
 }
 
 const List<NewsItem> kNews = [
+  NewsItem('1.1.4', {
+    'tr': ['Son yedi günün beslenme özetini istatistik ekranından CSV olarak kaydedebilirsiniz.'],
+    'en': ['Export the last seven days of nutrition totals as a CSV from Statistics.'],
+    'ar': ['يمكنك حفظ ملخص التغذية لآخر سبعة أيام بصيغة CSV من شاشة الإحصاءات.'],
+  }),
   NewsItem('1.1.3', {
     'tr': ['Sağ üstteki Güncelle düğmesine bir kez dokunduğunuzda yeni sürüm kontrol edilir ve varsa indirme başlar.'],
     'en': ['Tap Update once in the top right to check for a new version and start downloading it if available.'],
