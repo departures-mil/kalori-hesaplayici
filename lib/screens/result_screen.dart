@@ -293,7 +293,7 @@ class _ResultScreenState extends State<ResultScreen> {
     FoodItem? target;
     var importance = -1.0;
     for (final item in items) {
-      if (item.missingPhotoInfo != null) continue;
+      if (item.missingPhotoInfo != null && item.missingPhotoInfo != 'identity') continue;
       if (item.confirmed && !item.identityUncertain &&
           item.clarification != 'cooking' && item.clarification != 'oil') {
         continue;
@@ -306,6 +306,21 @@ class _ResultScreenState extends State<ResultScreen> {
       }
     }
     return target;
+  }
+
+  void _acceptName(FoodItem item) {
+    setState(() {
+      if (item.missingPhotoInfo == 'identity') {
+        item
+          ..missingPhotoInfo = null
+          ..grams = item.predGrams!;
+      }
+      item
+        ..identityUncertain = false
+        ..clarification = null
+        ..alternativeName = null;
+      _clarified = true;
+    });
   }
 
   void _chooseAlternative(FoodItem item) {
@@ -351,13 +366,7 @@ class _ResultScreenState extends State<ResultScreen> {
     final actions = switch (kind) {
       'identity' => <Widget>[
           OutlinedButton(
-            onPressed: () => setState(() {
-              item
-                ..identityUncertain = false
-                ..alternativeName = null
-                ..clarification = null;
-              _clarified = true;
-            }),
+            onPressed: () => _acceptName(item),
             child: Text(item.alternativeName == null ? s['photo_name_right'] : item.name),
           ),
           if (item.alternativeName != null)
@@ -418,7 +427,7 @@ class _ResultScreenState extends State<ResultScreen> {
           Wrap(spacing: 8, runSpacing: 4, children: actions),
           TextButton(
             onPressed: () => setState(() => _clarified = true),
-            child: Text(s['photo_unsure_keep']),
+            child: Text(s[item.missingPhotoInfo == 'identity' ? 'photo_skip_identity' : 'photo_unsure_keep']),
           ),
         ],
       ),
@@ -527,7 +536,7 @@ class _ResultScreenState extends State<ResultScreen> {
           for (final item in excluded)
             ListTile(
               title: Text(item.name),
-              subtitle: Text(s[item.missingPhotoInfo == 'portion' ? 'photo_missing_portion' : 'photo_missing_food']),
+              subtitle: Text(s[item.missingPhotoInfo == 'identity' ? 'photo_missing_identity' : item.missingPhotoInfo == 'portion' ? 'photo_missing_portion' : 'photo_missing_food']),
               trailing: TextButton(
                 onPressed: () => item.missingPhotoInfo == 'portion' ? _enterGrams(item) : _replaceFood(item),
                 child: Text(s[item.missingPhotoInfo == 'portion' ? 'photo_enter_grams' : 'photo_change_food']),

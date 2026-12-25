@@ -116,6 +116,13 @@ class OfflineAnalyzer {
         labeler.close();
       }
     }
+    for (final item in items.where((item) => item.identityUncertain)) {
+      item
+        ..missingPhotoInfo = 'identity'
+        ..clarification = 'identity'
+        ..predGrams = item.grams
+        ..grams = 0;
+    }
     return AnalysisResult(
       items: items,
       source: AnalysisSource.offline,

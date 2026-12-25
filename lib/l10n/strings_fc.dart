@@ -2,6 +2,8 @@
 /// ilk açılış rehberi, arşiv, iletişim). S, ana tablodan sonra burada arar.
 const Map<String, Map<String, String>> kStringsFc = {
   'tr': {
+    'photo_missing_identity': 'Olası eşleşme · doğrulanana kadar toplama dahil edilmez',
+    'photo_skip_identity': 'Emin değilim, hesaba katma',
     'photo_unsure_keep': 'Emin değilim, tahmini koru',
     'photo_partial': 'Kısmi tahmini toplam',
     'photo_included': 'Hesaba dahil: {foods}',
@@ -89,6 +91,8 @@ const Map<String, Map<String, String>> kStringsFc = {
     'contact_waiting': 'Gönderilmeyi bekleyen mesaj: {n}',
   },
   'en': {
+    'photo_missing_identity': 'Possible match · excluded until confirmed',
+    'photo_skip_identity': 'Not sure, leave it out',
     'photo_unsure_keep': 'Not sure, keep estimate',
     'photo_partial': 'Partial estimated total',
     'photo_included': 'Included: {foods}',
@@ -176,6 +180,8 @@ const Map<String, Map<String, String>> kStringsFc = {
     'contact_waiting': 'Messages waiting to be sent: {n}',
   },
   'ar': {
+    'photo_missing_identity': 'تطابق محتمل · غير مشمول حتى التأكيد',
+    'photo_skip_identity': 'لست متأكدًا، اتركه خارج المجموع',
     'photo_unsure_keep': 'لست متأكدًا، أبقِ التقدير',
     'photo_partial': 'المجموع التقديري الجزئي',
     'photo_included': 'يشمل: {foods}',
