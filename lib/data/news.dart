@@ -7,6 +7,11 @@ class NewsItem {
 }
 
 const List<NewsItem> kNews = [
+  NewsItem('1.1.6', {
+    'tr': ['Tabak fotoğrafında hangi yemeklerin toplama dahil olduğunu görün. Olası yemeği seçerek hesabı anında düzeltin.'],
+    'en': ['See which foods count toward the plate total and select an alternative to correct the estimate.'],
+    'ar': ['اعرف الأصناف المشمولة في مجموع الطبق واختر الصنف البديل لتصحيح التقدير.'],
+  }),
   NewsItem('1.1.5', {
     'tr': ['Fotoğraf analizi porsiyon tahminini aralıkla gösterir ve gerektiğinde tek bir soru sorar. Yemeği ya da gramı sonuç ekranında düzeltebilirsiniz.'],
     'en': ['Photo analysis shows a portion range and asks one question when it helps. You can correct the food or weight on the results screen.'],

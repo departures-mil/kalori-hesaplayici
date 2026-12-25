@@ -61,7 +61,8 @@ For each distinct food or drink:
 2. estimate the area it covers relative to the reference, and its height;
 3. convert volume to edible grams with a typical density (exclude bones, shells, peels, packaging);
 4. give the most likely weight and a realistic low / high range. Widen it when the plate scale, depth, or serving size is unclear. Never imply weight was measured from the image.
-If the identity is uncertain, set "identity_uncertain" to true and give at most one plausible "alternative_name" in $l. Leave it empty if there is no useful alternative. If there is no identifiable food, return no items instead of guessing.
+List each visible side or sauce once. If its identity or amount cannot be estimated, keep its localized name and set missing_info to food or portion, respectively, and grams to 0. Do not invent unseen ingredients. Otherwise omit missing_info.
+If the identity is uncertain, set "identity_uncertain" to true and give at most one plausible "alternative_name" in $l. Also provide alternative_usda, its distinct English food composition description. Leave both empty if there is no useful alternative. If there is no identifiable food, return no items instead of guessing.
 Write "name" in $l. "name_en" is a short English food name, "usda" the closest USDA SR food description in English (e.g. "Rice, white, long-grain, regular, cooked").
 Nutrition per 100 g is only a fallback for foods missing from our tables: use standard food composition values.
 "cooking": raw, boiled, grilled, baked, stewed or fried. "oil": none, normal or high (visible oil / butter / dressing compared with a usual home recipe).
@@ -158,6 +159,7 @@ Use confidence 0.9 or higher for the identity of foods the user listed. Their we
                 .contains(clarification)
             ? clarification
             : null,
+        alternativeUsda: alternative == null ? null : str('alternative_usda'),
         alternativeName: alternative == name ? null : alternative,
         identityUncertain: photo &&
             (m['identity_uncertain'] == true || confidence < 0.6 ||
@@ -168,13 +170,19 @@ Use confidence 0.9 or higher for the identity of foods the user listed. Their we
       final enShort = str('name_en');
       NutritionDb.instance.resolve(it,
           names: [it.name, enShort], usdaNames: [str('usda'), enShort]);
-      if (it.typicalPortion) {
-        final food = it.foodId == null ? null : FoodDb.instance.byId(it.foodId!);
-        if (food == null || food.portion <= 0) continue;
-        it
-          ..grams = food.portion
-          ..gramsMin = null
-          ..gramsMax = null;
+      if (photo) {
+        final missing = str('missing_info');
+        if (missing == 'food' || (number('kcal_per_100g') == null && it.dataSource == 'ai')) {
+          it.missingPhotoInfo = 'food';
+        } else if (missing == 'portion' || grams <= 0) {
+          it.missingPhotoInfo = 'portion';
+        }
+        if (it.missingPhotoInfo != null) {
+          it
+            ..grams = 0
+            ..gramsMin = 0
+            ..gramsMax = 0;
+        }
       }
       if (photo) {
         it.predGrams = it.grams;
@@ -239,7 +247,9 @@ Use confidence 0.9 or higher for the identity of foods the user listed. Their we
             item.name.toLowerCase() == weight.name.toLowerCase());
         if (matching.length != 1) continue;
         final item = matching.single;
+        if (item.missingPhotoInfo == 'food') continue;
         item
+          ..missingPhotoInfo = null
           ..grams = weight.grams!
           ..predGrams = null
           ..confirmed = true;

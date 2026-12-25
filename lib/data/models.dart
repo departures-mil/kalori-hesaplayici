@@ -73,6 +73,8 @@ class FoodItem {
   String? question; // what the analysis is unsure about (user's language)
   String? clarification; // identity / portion / cooking / oil
   String? alternativeName;
+  String? alternativeUsda;
+  String? missingPhotoInfo; // portion or food
   bool identityUncertain;
   bool typicalPortion;
   bool learned; // grams adjusted from the user's past corrections
@@ -98,6 +100,8 @@ class FoodItem {
     this.question,
     this.clarification,
     this.alternativeName,
+    this.alternativeUsda,
+    this.missingPhotoInfo,
     this.identityUncertain = false,
     this.typicalPortion = false,
     this.learned = false,
@@ -212,6 +216,8 @@ class FoodItem {
         if (dataSource != null) 'src': dataSource,
         if (question != null) 'q': question,
         if (clarification != null) 'clarification': clarification,
+        if (missingPhotoInfo != null) 'missingPhotoInfo': missingPhotoInfo,
+        if (alternativeUsda != null) 'alternativeUsda': alternativeUsda,
         if (alternativeName != null) 'alternativeName': alternativeName,
         if (identityUncertain) 'identityUncertain': true,
         if (typicalPortion) 'typicalPortion': true,
@@ -238,6 +244,8 @@ class FoodItem {
         dataSource: j['src'] as String?,
         question: j['q'] as String?,
         clarification: j['clarification'] as String?,
+        missingPhotoInfo: j['missingPhotoInfo'] as String?,
+        alternativeUsda: j['alternativeUsda'] as String?,
         alternativeName: j['alternativeName'] as String?,
         identityUncertain: j['identityUncertain'] == true,
         typicalPortion: j['typicalPortion'] == true,

@@ -2,6 +2,13 @@
 /// ilk açılış rehberi, arşiv, iletişim). S, ana tablodan sonra burada arar.
 const Map<String, Map<String, String>> kStringsFc = {
   'tr': {
+    'photo_unsure_keep': 'Emin değilim, tahmini koru',
+    'photo_partial': 'Kısmi tahmini toplam',
+    'photo_included': 'Hesaba dahil: {foods}',
+    'photo_missing_portion': 'Miktar belirsiz · toplama dahil edilmedi',
+    'photo_missing_food': 'Besin değeri belirsiz · toplama dahil edilmedi',
+    'half_bowl': 'Yarım kase',
+    'one_bowl': 'Bir kase',
     'photo_estimated_total': 'Tahmini toplam',
     'photo_ask_identity': '{food} doğru tanındı mı?',
     'photo_ask_portion': '{food} porsiyonu ne kadardı?',
@@ -82,6 +89,13 @@ const Map<String, Map<String, String>> kStringsFc = {
     'contact_waiting': 'Gönderilmeyi bekleyen mesaj: {n}',
   },
   'en': {
+    'photo_unsure_keep': 'Not sure, keep estimate',
+    'photo_partial': 'Partial estimated total',
+    'photo_included': 'Included: {foods}',
+    'photo_missing_portion': 'Amount unknown · excluded from total',
+    'photo_missing_food': 'Nutrition unknown · excluded from total',
+    'half_bowl': 'Half a bowl',
+    'one_bowl': 'One bowl',
     'photo_estimated_total': 'Estimated total',
     'photo_ask_identity': 'Is {food} the right food?',
     'photo_ask_portion': 'How large was the {food} portion?',
@@ -162,6 +176,13 @@ const Map<String, Map<String, String>> kStringsFc = {
     'contact_waiting': 'Messages waiting to be sent: {n}',
   },
   'ar': {
+    'photo_unsure_keep': 'لست متأكدًا، أبقِ التقدير',
+    'photo_partial': 'المجموع التقديري الجزئي',
+    'photo_included': 'يشمل: {foods}',
+    'photo_missing_portion': 'الكمية غير معروفة · غير مشمول',
+    'photo_missing_food': 'القيمة الغذائية غير معروفة · غير مشمول',
+    'half_bowl': 'نصف وعاء',
+    'one_bowl': 'وعاء واحد',
     'photo_estimated_total': 'الإجمالي التقديري',
     'photo_ask_identity': 'هل الصنف هو {food}؟',
     'photo_ask_portion': 'ما حجم حصة {food}؟',

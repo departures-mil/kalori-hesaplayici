@@ -53,6 +53,7 @@ class PortionLearner {
   /// amount the user gave.
   void apply(List<FoodItem> items, {bool userListed = false}) {
     for (final it in items) {
+      if (it.missingPhotoInfo != null) continue;
       it.predGrams ??= it.grams;
       if (!enabled || it.confirmed) continue;
       if (userListed && it.confidence >= 0.9) continue;

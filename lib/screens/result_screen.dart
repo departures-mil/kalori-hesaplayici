@@ -11,6 +11,7 @@ import '../data/settings.dart';
 import '../l10n/strings.dart';
 import '../services/food_db.dart';
 import '../services/online_analyzer.dart';
+import '../services/nutrition_db.dart';
 import '../services/portion_learner.dart';
 import '../widgets/common.dart';
 import 'manual_add_screen.dart';
@@ -95,7 +96,7 @@ class _ResultScreenState extends State<ResultScreen> {
     return out;
   }
 
-  List<FoodItem> get _all => [...items, ..._extraItems(Settings.instance.lang)];
+  List<FoodItem> get _all => [...items.where((item) => item.missingPhotoInfo == null), ..._extraItems(Settings.instance.lang)];
   double get total => _all.fold(0, (s, i) => s + i.kcal);
   double get totalMin => _all.fold(0, (s, i) => s + i.kcalMin);
   double get totalMax => _all.fold(0, (s, i) => s + i.kcalMax);
@@ -140,7 +141,7 @@ class _ResultScreenState extends State<ResultScreen> {
       id: widget.editing?.id,
       time: widget.editing?.time ?? DateTime.now(),
       meal: meal,
-      items: all,
+      items: [...all, ...items.where((item) => item.missingPhotoInfo != null)],
       source: source,
       imagePath: path,
       note: widget.result.note,
@@ -280,6 +281,7 @@ class _ResultScreenState extends State<ResultScreen> {
             'portion';
     setState(() {
       item
+        ..missingPhotoInfo = null
         ..grams = grams
         ..confirmed = true;
       if (answersQuestion) _clarified = true;
@@ -291,6 +293,7 @@ class _ResultScreenState extends State<ResultScreen> {
     FoodItem? target;
     var importance = -1.0;
     for (final item in items) {
+      if (item.missingPhotoInfo != null) continue;
       if (item.confirmed && !item.identityUncertain &&
           item.clarification != 'cooking' && item.clarification != 'oil') {
         continue;
@@ -305,9 +308,46 @@ class _ResultScreenState extends State<ResultScreen> {
     return target;
   }
 
+  void _chooseAlternative(FoodItem item) {
+    final name = item.alternativeName!;
+    final match = FoodDb.instance.scoredMatch(name);
+    final valid = match != null && match.$2 >= 67 && match.$1.id != item.foodId;
+    final replacement = valid
+        ? FoodItem.fromFood(match.$1, Settings.instance.lang, grams: item.grams)
+        : FoodItem(name: name, grams: 0, kcalPer100: 0, missingPhotoInfo: 'food');
+    if (!valid && item.alternativeUsda != null) {
+      final row = NutritionDb.instance.matchUsda(item.alternativeUsda!);
+      if (row != null && row.desc != item.nameEn) {
+        replacement
+          ..kcalPer100 = row.kcal
+          ..proteinPer100 = row.protein
+          ..carbsPer100 = row.carbs
+          ..fatPer100 = row.fat
+          ..dataSource = 'usda'
+          ..nameEn = row.desc
+          ..grams = item.grams
+          ..missingPhotoInfo = null;
+      }
+    }
+    if (replacement.missingPhotoInfo == null) {
+      replacement
+        ..gramsMin = item.minGrams
+        ..gramsMax = item.maxGrams
+        ..predGrams = item.grams
+        ..confirmed = item.confirmed
+        ..typicalPortion = item.typicalPortion;
+    }
+    setState(() {
+      items[items.indexOf(item)] = replacement;
+      _clarified = true;
+    });
+  }
+
   Widget _photoQuestion(S s, FoodItem item) {
     final kind = item.clarification ??
         (item.identityUncertain ? 'identity' : 'portion');
+    final food = item.foodId == null ? null : FoodDb.instance.byId(item.foodId!);
+    final bowl = food == null ? null : FoodDb.defaultUnits(food)['bowl'];
     final actions = switch (kind) {
       'identity' => <Widget>[
           OutlinedButton(
@@ -318,8 +358,10 @@ class _ResultScreenState extends State<ResultScreen> {
                 ..clarification = null;
               _clarified = true;
             }),
-            child: Text(s['photo_name_right']),
+            child: Text(item.alternativeName == null ? s['photo_name_right'] : item.name),
           ),
+          if (item.alternativeName != null)
+            OutlinedButton(onPressed: () => _chooseAlternative(item), child: Text(item.alternativeName!)),
           OutlinedButton(
             onPressed: () => _replaceFood(item, clarify: true),
             child: Text(s['photo_change_food']),
@@ -350,10 +392,10 @@ class _ResultScreenState extends State<ResultScreen> {
         ],
       _ => [
           for (final (label, multiplier) in
-              [('small', 0.6), ('medium', 1.0), ('large', 1.5)])
+              (bowl == null ? [('small', 0.6), ('medium', 1.0), ('large', 1.5)] : [('half_bowl', 0.5), ('one_bowl', 1.0)]))
             OutlinedButton(
               onPressed: () => setState(() {
-                item.grams = (item.grams * multiplier).clamp(5, 1500).roundToDouble();
+                item.grams = ((bowl ?? item.grams) * multiplier).clamp(5, 1500).roundToDouble();
                 item.clarification = null;
                 _clarified = true;
               }),
@@ -376,7 +418,7 @@ class _ResultScreenState extends State<ResultScreen> {
           Wrap(spacing: 8, runSpacing: 4, children: actions),
           TextButton(
             onPressed: () => setState(() => _clarified = true),
-            child: Text(s['photo_keep_estimate']),
+            child: Text(s['photo_unsure_keep']),
           ),
         ],
       ),
@@ -400,6 +442,7 @@ class _ResultScreenState extends State<ResultScreen> {
         .where((i) =>
             !i.confirmed && (i.question != null || i.confidence < 0.6))
         .toList();
+    final excluded = items.where((item) => item.missingPhotoInfo != null).toList();
     final photoTarget = _photoTarget;
     return Scaffold(
       appBar: AppBar(title: Text(s['result']), actions: [
@@ -421,7 +464,7 @@ class _ResultScreenState extends State<ResultScreen> {
           if (!_photo || _all.isNotEmpty) GradientCard(
             child: Column(
               children: [
-                Text(s[_photo ? 'photo_estimated_total' : 'total_calories'],
+                Text(s[_photo && excluded.isNotEmpty ? 'photo_partial' : _photo ? 'photo_estimated_total' : 'total_calories'],
                     style: TextStyle(
                         color: Colors.white70, fontWeight: FontWeight.w600)),
                 Text('${total.round()}',
@@ -431,6 +474,9 @@ class _ResultScreenState extends State<ResultScreen> {
                         fontWeight: FontWeight.w800)),
                 Text(s['kcal'],
                     style: TextStyle(color: Colors.white70)),
+                if (_photo)
+                  Text(s['photo_included'].replaceAll('{foods}', _all.map((i) => i.name).join(', ')),
+                      textAlign: TextAlign.center, style: const TextStyle(color: Colors.white)),
                 if (showRange) ...[
                   SizedBox(height: 4),
                   Text('${s['range_label']}: $lo – $hi ${s['kcal']}',
@@ -478,6 +524,15 @@ class _ResultScreenState extends State<ResultScreen> {
               label: Text(s['reanalyze_online']),
             ),
           ],
+          for (final item in excluded)
+            ListTile(
+              title: Text(item.name),
+              subtitle: Text(s[item.missingPhotoInfo == 'portion' ? 'photo_missing_portion' : 'photo_missing_food']),
+              trailing: TextButton(
+                onPressed: () => item.missingPhotoInfo == 'portion' ? _enterGrams(item) : _replaceFood(item),
+                child: Text(s[item.missingPhotoInfo == 'portion' ? 'photo_enter_grams' : 'photo_change_food']),
+              ),
+            ),
           if (photoTarget != null) ...[
             SizedBox(height: 14),
             _photoQuestion(s, photoTarget),
@@ -529,11 +584,12 @@ class _ResultScreenState extends State<ResultScreen> {
             SoftCard(child: Text(s[_photo ? 'photo_no_match' : 'not_food'])),
           if (_photo && source == AnalysisSource.offline && items.isNotEmpty)
             Text(s['photo_offline_note'], style: Theme.of(context).textTheme.bodySmall),
-          ...items.asMap().entries.map((e) => _ItemCard(
+          ...items.asMap().entries.where((e) => e.value.missingPhotoInfo == null).map((e) => _ItemCard(
                 key: ObjectKey(e.value),
                 item: e.value,
                 detailed: _analysed,
                 photo: _photo,
+                onAlternative: () => _chooseAlternative(e.value),
                 onChangeFood: () => _replaceFood(e.value,
                     clarify: identical(photoTarget, e.value)),
                 onEnterGrams: () => _enterGrams(e.value),
@@ -688,6 +744,7 @@ class _ItemCard extends StatefulWidget {
   final bool photo;
   final VoidCallback onChangeFood;
   final VoidCallback onEnterGrams;
+  final VoidCallback onAlternative;
   final VoidCallback onChanged;
   final VoidCallback onDelete;
   const _ItemCard(
@@ -697,6 +754,7 @@ class _ItemCard extends StatefulWidget {
       required this.photo,
       required this.onChangeFood,
       required this.onEnterGrams,
+      required this.onAlternative,
       required this.onChanged,
       required this.onDelete});
 
@@ -824,6 +882,8 @@ class _ItemCardState extends State<_ItemCard> {
               ),
             if (widget.photo)
               Wrap(spacing: 8, children: [
+                if (item.alternativeName != null)
+                  OutlinedButton(onPressed: widget.onAlternative, child: Text(item.alternativeName!)),
                 TextButton(onPressed: widget.onChangeFood, child: Text(s['photo_change_food'])),
                 TextButton(onPressed: widget.onEnterGrams, child: Text(s['photo_enter_grams'])),
               ]),
