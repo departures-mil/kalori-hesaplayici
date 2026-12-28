@@ -53,7 +53,8 @@ class OnlineAnalyzer {
   static String _prompt(String lang, PlateInput input, {required bool side}) {
     final l = _langName(lang);
     return '''
-Identify the distinct foods visible on the plate and estimate their edible portions. Do not list a possible alternative as an additional food.
+Inspect the entire primary photo from top left to bottom right before estimating amounts. Create one item for each distinct visible dish, including separately served sides. Treat repeated pieces of one dish as a single item and place its marker on a representative piece. Treat a mixed dish as one item unless the components are visually separable. Alternatives belong to the same item.
+For each item, provide "photo_position": [x, y], the center of the visible food in the FIRST photo only. Use normalized coordinates from 0 to 1, with [0,0] at the top left. Omit the position if the food is not visibly located or was supplied only by the user's text.
 ${side ? 'Image 1 shows the meal from above or the front, image 2 shows the SAME meal from the side: use image 2 to judge height / depth, so the volume is right.' : 'Judge height from shadows, perspective and the rim of the plate or bowl.'}
 ${_refText(input.ref)}
 For each distinct food or drink:
@@ -68,7 +69,7 @@ Nutrition per 100 g is only a fallback for foods missing from our tables: use st
 "cooking": raw, boiled, grilled, baked, stewed or fried. "oil": none, normal or high (visible oil / butter / dressing compared with a usual home recipe).
 Mark only the single most consequential uncertainty on the plate with "clarification": "identity", "portion", "cooking" or "oil". Set it to "" for all other items. Use "cooking" for an ambiguous preparation method or "oil" for added fat. Treat confidence as confidence in the food identity only.
 Respond ONLY with JSON in exactly this shape:
-{"is_food": true, "items": [{"name": "...", "name_en": "...", "usda": "...", "grams": 180, "grams_min": 130, "grams_max": 240, "cooking": "boiled", "oil": "normal", "kcal_per_100g": 130, "protein_per_100g": 2.7, "carbs_per_100g": 28, "fat_per_100g": 0.3, "confidence": 0.8, "identity_uncertain": false, "alternative_name": "", "clarification": "portion"}], "note": ""}
+{"is_food": true, "items": [{"name": "...", "photo_position": [0.35, 0.6], "name_en": "...", "usda": "...", "grams": 180, "grams_min": 130, "grams_max": 240, "cooking": "boiled", "oil": "normal", "kcal_per_100g": 130, "protein_per_100g": 2.7, "carbs_per_100g": 28, "fat_per_100g": 0.3, "confidence": 0.8, "identity_uncertain": false, "alternative_name": "", "clarification": "portion"}], "note": ""}
 If there is no food, respond {"is_food": false, "items": [], "note": "..."}.${_hintBlock(input.hint, l)}''';
   }
 
@@ -159,6 +160,7 @@ Use confidence 0.9 or higher for the identity of foods the user listed. Their we
                 .contains(clarification)
             ? clarification
             : null,
+        photoPosition: photo ? PhotoPosition.fromJson(m['photo_position']) : null,
         alternativeUsda: alternative == null ? null : str('alternative_usda'),
         alternativeName: alternative == name ? null : alternative,
         identityUncertain: photo &&

@@ -2,6 +2,8 @@
 /// ilk açılış rehberi, arşiv, iletişim). S, ana tablodan sonra burada arar.
 const Map<String, Map<String, String>> kStringsFc = {
   'tr': {
+    'photo_edit_hint': 'Bir işarete dokunarak yemeği düzelt. Yemek eklemek için fotoğraftaki yerine dokun.',
+    'photo_portion_range': 'Tahmini porsiyon: {range}',
     'photo_missing_identity': 'Olası eşleşme · doğrulanana kadar toplama dahil edilmez',
     'photo_skip_identity': 'Emin değilim, hesaba katma',
     'photo_unsure_keep': 'Emin değilim, tahmini koru',
@@ -91,6 +93,8 @@ const Map<String, Map<String, String>> kStringsFc = {
     'contact_waiting': 'Gönderilmeyi bekleyen mesaj: {n}',
   },
   'en': {
+    'photo_edit_hint': 'Tap a marker to edit, or tap the photo where a food is missing.',
+    'photo_portion_range': 'Estimated portion: {range}',
     'photo_missing_identity': 'Possible match · excluded until confirmed',
     'photo_skip_identity': 'Not sure, leave it out',
     'photo_unsure_keep': 'Not sure, keep estimate',
@@ -180,6 +184,8 @@ const Map<String, Map<String, String>> kStringsFc = {
     'contact_waiting': 'Messages waiting to be sent: {n}',
   },
   'ar': {
+    'photo_edit_hint': 'انقر على العلامة للتعديل أو على موضع الصنف الناقص في الصورة.',
+    'photo_portion_range': 'الحصة التقديرية: {range}',
     'photo_missing_identity': 'تطابق محتمل · غير مشمول حتى التأكيد',
     'photo_skip_identity': 'لست متأكدًا، اتركه خارج المجموع',
     'photo_unsure_keep': 'لست متأكدًا، أبقِ التقدير',

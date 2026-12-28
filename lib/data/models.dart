@@ -1,6 +1,26 @@
 import 'dart:convert';
 import 'dart:io';
 
+class PhotoPosition {
+  final double x;
+  final double y;
+
+  const PhotoPosition(this.x, this.y);
+
+  static PhotoPosition? fromJson(Object? value) {
+    if (value is! List || value.length != 2) return null;
+    final x = value[0];
+    final y = value[1];
+    if (x is! num || y is! num || !x.isFinite || !y.isFinite ||
+        x < 0 || x > 1 || y < 0 || y > 1) {
+      return null;
+    }
+    return PhotoPosition(x.toDouble(), y.toDouble());
+  }
+
+  List<double> toJson() => [x, y];
+}
+
 class Food {
   final String id;
   final String en, tr, ar;
@@ -73,6 +93,7 @@ class FoodItem {
   String? question; // what the analysis is unsure about (user's language)
   String? clarification; // identity / portion / cooking / oil
   String? alternativeName;
+  PhotoPosition? photoPosition;
   String? alternativeUsda;
   String? missingPhotoInfo; // portion or food
   bool identityUncertain;
@@ -100,6 +121,7 @@ class FoodItem {
     this.question,
     this.clarification,
     this.alternativeName,
+    this.photoPosition,
     this.alternativeUsda,
     this.missingPhotoInfo,
     this.identityUncertain = false,
@@ -218,6 +240,7 @@ class FoodItem {
         if (clarification != null) 'clarification': clarification,
         if (missingPhotoInfo != null) 'missingPhotoInfo': missingPhotoInfo,
         if (alternativeUsda != null) 'alternativeUsda': alternativeUsda,
+        if (photoPosition != null) 'photoPosition': photoPosition!.toJson(),
         if (alternativeName != null) 'alternativeName': alternativeName,
         if (identityUncertain) 'identityUncertain': true,
         if (typicalPortion) 'typicalPortion': true,
@@ -246,6 +269,7 @@ class FoodItem {
         clarification: j['clarification'] as String?,
         missingPhotoInfo: j['missingPhotoInfo'] as String?,
         alternativeUsda: j['alternativeUsda'] as String?,
+        photoPosition: PhotoPosition.fromJson(j['photoPosition']),
         alternativeName: j['alternativeName'] as String?,
         identityUncertain: j['identityUncertain'] == true,
         typicalPortion: j['typicalPortion'] == true,

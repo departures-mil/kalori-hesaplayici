@@ -1,6 +1,8 @@
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:google_mlkit_image_labeling/google_mlkit_image_labeling.dart';
+import 'package:image/image.dart' as img;
 
 import '../data/models.dart';
 import 'food_db.dart';
@@ -34,6 +36,67 @@ class OfflineAnalyzer {
     'fast food'
   ];
 
+  static List<Uint8List> _plateTiles(Uint8List bytes) {
+    final decoded = img.decodeImage(bytes);
+    if (decoded == null) return [];
+    final photo = img.bakeOrientation(decoded);
+    final tileWidth = (photo.width * 0.6).round();
+    final tileHeight = (photo.height * 0.6).round();
+    if (tileWidth < 64 || tileHeight < 64) return [];
+    return [
+      for (final (column, row) in [(0, 0), (1, 0), (0, 1), (1, 1)])
+        img.encodeJpg(
+            img.copyResize(
+              img.copyCrop(photo,
+                  x: column * (photo.width - tileWidth),
+                  y: row * (photo.height - tileHeight),
+                  width: tileWidth,
+                  height: tileHeight),
+              width: 256,
+            ),
+            quality: 85),
+    ];
+  }
+
+  static Future<List<FoodItem>> _localize(
+      File file, ImageLabeler labeler, Set<String> seen, String lang) async {
+    final tiles = await compute(_plateTiles, await file.readAsBytes());
+    if (tiles.isEmpty) return [];
+    final temp = await Directory.systemTemp.createTemp('kalori-plate-');
+    try {
+      final foodDb = FoodDb.instance;
+      final best = <String, FoodItem>{};
+      final positions = [
+        const PhotoPosition(0.3, 0.3),
+        const PhotoPosition(0.7, 0.3),
+        const PhotoPosition(0.3, 0.7),
+        const PhotoPosition(0.7, 0.7),
+      ];
+      for (final (index, tile) in tiles.indexed) {
+        final image = File('${temp.path}/$index.jpg');
+        await image.writeAsBytes(tile);
+        final labels = await labeler.processImage(InputImage.fromFile(image));
+        if (labels.isEmpty) continue;
+        final label =
+            labels.reduce((a, b) => a.confidence >= b.confidence ? a : b);
+        final id = foodDb.aiyMap[label.label.trim().toLowerCase()];
+        final food = id == null ? null : foodDb.byId(id);
+        if (food == null || seen.contains(food.id) || label.confidence < 0.55)
+          continue;
+        if ((best[food.id]?.confidence ?? 0) >= label.confidence) continue;
+        best[food.id] = FoodItem.fromFood(food, lang)
+          ..confidence = label.confidence
+          ..identityUncertain = true
+          ..photoPosition = positions[index]
+          ..typicalPortion = true;
+      }
+      return best.values.toList()
+        ..sort((a, b) => b.confidence.compareTo(a.confidence));
+    } finally {
+      await temp.delete(recursive: true);
+    }
+  }
+
   static Future<AnalysisResult> analyze(File file, String lang,
       {String? hint}) async {
     final db = FoodDb.instance;
@@ -64,7 +127,18 @@ class OfflineAnalyzer {
           options: LocalLabelerOptions(
               modelPath: mp, confidenceThreshold: 0.2, maxCount: 5));
       try {
-        final labels = await labeler.processImage(input);
+        try {
+          final localized = await _localize(file, labeler, seen, lang);
+          if (localized.isNotEmpty) {
+            items.addAll(localized.take(3));
+            model = 'food-model';
+          }
+        } catch (_) {
+          // A crop failure still permits whole-photo recognition.
+        }
+        final labels = model == 'food-model'
+            ? <ImageLabel>[]
+            : await labeler.processImage(input);
         labels.sort((a, b) => b.confidence.compareTo(a.confidence));
         for (final l in labels) {
           final name = l.label.trim();

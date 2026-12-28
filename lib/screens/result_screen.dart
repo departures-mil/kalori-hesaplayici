@@ -207,13 +207,15 @@ class _ResultScreenState extends State<ResultScreen> {
     }
   }
 
-  Future<void> _addItem() async {
+  Future<void> _addItem({PhotoPosition? position}) async {
     final item = await Navigator.push<FoodItem>(
       context,
       MaterialPageRoute(builder: (_) => ManualAddScreen(pickOnly: true)),
     );
     if (item != null && mounted) {
-      setState(() => items.add(item..confirmed = true));
+      setState(() => items.add(item
+        ..confirmed = true
+        ..photoPosition = position));
     }
   }
 
@@ -226,7 +228,9 @@ class _ResultScreenState extends State<ResultScreen> {
     final index = items.indexOf(previous);
     if (index < 0) return;
     setState(() {
-      items[index] = replacement..confirmed = true;
+      items[index] = replacement
+        ..confirmed = true
+        ..photoPosition = previous.photoPosition;
       if (clarify) _clarified = true;
     });
   }
@@ -353,16 +357,108 @@ class _ResultScreenState extends State<ResultScreen> {
         ..typicalPortion = item.typicalPortion;
     }
     setState(() {
-      items[items.indexOf(item)] = replacement;
+      items[items.indexOf(item)] = replacement..photoPosition = item.photoPosition;
       _clarified = true;
     });
+  }
+
+  Future<void> _editPhotoItem(FoodItem item) async {
+    final s = S.of(context);
+    final action = await showModalBottomSheet<String>(
+      context: context,
+      builder: (context) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(title: Text(item.name)),
+            ListTile(
+              leading: const Icon(Icons.edit_outlined),
+              title: Text(s['photo_change_food']),
+              onTap: () => Navigator.pop(context, 'food'),
+            ),
+            if (item.missingPhotoInfo != 'food' &&
+                item.missingPhotoInfo != 'identity')
+              ListTile(
+                leading: const Icon(Icons.scale_outlined),
+                title: Text(s['photo_enter_grams']),
+                onTap: () => Navigator.pop(context, 'grams'),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (!mounted || !items.contains(item)) return;
+    if (action == 'food') {
+      await _replaceFood(item, clarify: identical(_photoTarget, item));
+    } else if (action == 'grams') {
+      await _enterGrams(item);
+    }
+  }
+
+  Widget _platePhoto(File file, S s) {
+    final markers = items.where((item) => item.photoPosition != null);
+    return Column(
+      children: [
+        Center(
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(24),
+            child: Stack(
+              children: [
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxHeight: 340),
+                  child: Image.file(file, fit: BoxFit.contain),
+                ),
+                Positioned.fill(
+                  child: LayoutBuilder(
+                    builder: (context, size) => GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTapUp: (details) => _addItem(
+                        position: PhotoPosition(
+                          details.localPosition.dx / size.maxWidth,
+                          details.localPosition.dy / size.maxHeight,
+                        ),
+                      ),
+                      child: Stack(
+                        children: [
+                          for (final (index, item) in markers.indexed)
+                            Align(
+                              alignment: Alignment(
+                                item.photoPosition!.x * 2 - 1,
+                                item.photoPosition!.y * 2 - 1,
+                              ),
+                              child: IconButton.filled(
+                                tooltip: item.name,
+                                onPressed: () => _editPhotoItem(item),
+                                icon: Text(
+                                  '${index + 1}',
+                                  style: TextStyle(
+                                    color: Theme.of(context).colorScheme.onPrimary,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        Text(s['photo_edit_hint'], textAlign: TextAlign.center),
+      ],
+    );
   }
 
   Widget _photoQuestion(S s, FoodItem item) {
     final kind = item.clarification ??
         (item.identityUncertain ? 'identity' : 'portion');
     final food = item.foodId == null ? null : FoodDb.instance.byId(item.foodId!);
-    final bowl = food == null ? null : FoodDb.defaultUnits(food)['bowl'];
+    final bowl = food == null ? null :
+        FoodDb.defaultUnits(food)['bowl'] ?? food.units['cup'];
+    final suggestedPortion = item.confirmed ? item.grams : item.predGrams ?? item.grams;
     final actions = switch (kind) {
       'identity' => <Widget>[
           OutlinedButton(
@@ -404,7 +500,7 @@ class _ResultScreenState extends State<ResultScreen> {
               (bowl == null ? [('small', 0.6), ('medium', 1.0), ('large', 1.5)] : [('half_bowl', 0.5), ('one_bowl', 1.0)]))
             OutlinedButton(
               onPressed: () => setState(() {
-                item.grams = ((bowl ?? item.grams) * multiplier).clamp(5, 1500).roundToDouble();
+                item.grams = ((bowl ?? suggestedPortion) * multiplier).clamp(5, 1500).roundToDouble();
                 item.clarification = null;
                 _clarified = true;
               }),
@@ -465,10 +561,12 @@ class _ResultScreenState extends State<ResultScreen> {
         padding: EdgeInsets.fromLTRB(20, 0, 20, 120),
         children: [
           if (img != null && img.existsSync())
-            ClipRRect(
-              borderRadius: BorderRadius.circular(24),
-              child: Image.file(img, height: 220, fit: BoxFit.cover),
-            ),
+            _photo
+                ? _platePhoto(img, s)
+                : ClipRRect(
+                    borderRadius: BorderRadius.circular(24),
+                    child: Image.file(img, height: 220, fit: BoxFit.cover),
+                  ),
           SizedBox(height: 16),
           if (!_photo || _all.isNotEmpty) GradientCard(
             child: Column(
@@ -872,6 +970,12 @@ class _ItemCardState extends State<_ItemCard> {
                       style: small),
               ],
             ),
+            if (widget.photo && !item.confirmed && item.maxGrams > item.minGrams)
+              Text(
+                s['photo_portion_range'].replaceAll('{range}',
+                  '${item.minGrams.round()}–${item.maxGrams.round()} ${s['grams']}'),
+                style: small,
+              ),
             if (widget.photo && item.identityUncertain)
               Text(
                 item.alternativeName == null
